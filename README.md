@@ -1,6 +1,6 @@
 # Fire glass
 
-Fire glass is a standalone FastAPI tarot web app. It has a demo admin login, optional Google OAuth, and a guided five-screen session: take a breath, choose a topic, shuffle and pick three cards, explore their interpretations, and close or save the reading. Saved readings are stored in the browser's local diary on that device.
+Fire glass is a standalone FastAPI tarot web app. It has a demo admin login, optional Google OAuth, and a guided five-screen session: take a breath, choose a spread and topic, shuffle and pick its cards, explore their interpretations, then save or download the reading. The four spreads are past/present/future, advice (two cards), decision (three cards), and situation/obstacle/advice (three cards). Saved readings are stored in the browser's local diary on that device.
 
 Application code lives under `app/`: `api/` contains the HTTP routers, `core/` contains configuration and shared constants, `domain/` contains tarot models and shared application logic, and `services/` contains the chatbot and PDF retrieval code. Templates and static assets are stored alongside the app. The tarot guide lives in `data/raw/`, and analytics are stored in PostgreSQL using SQLAlchemy 2.0 Core and its async engine.
 
@@ -44,6 +44,8 @@ If Alembic reports `getaddrinfo failed`, the configured database hostname could 
 
 You can check that a host resolves from PowerShell with `Resolve-DnsName <host-from-supabase>`. Run `alembic upgrade head` only after that succeeds.
 
+If Alembic reports `(ENOTFOUND) tenant/user ... not found`, Supabase's pooler is reachable but does not recognize the configured tenant/user. In the same project's **Connect** panel, select **Session pooler** and copy its host, port, and username together into `DATABASE_URL`; the username should be `postgres.<project-ref>`. Do not mix the pooler username with a host or port from a different connection option or project. This is a local connection-string issue, not an `asyncpg` or SSL setting issue; leave the production Docker database configuration unchanged.
+
 Using the environment's Python to launch Uvicorn avoids relying on a globally installed `uvicorn` command or activating the environment in PowerShell.
 From the project root, `app.main:app` is the canonical import path. The root-level `main.py` also keeps the older `main:app` command working.
 
@@ -74,7 +76,7 @@ Reading and reading-download API routes require a signed JWT bearer token. The a
 
 ## Downloading a reading
 
-At the end of a reading, choose **Descargar mis cartas** to download a ZIP containing one SVG image for each of the three cards. Each image includes the card, its position, keywords, interpretation, and focus for the selected topic.
+At the end of a reading, choose **Descargar mis cartas** to download a ZIP containing one SVG image for each card in the selected spread. Each image includes the card, its position, keywords, interpretation, and focus for the selected topic.
 
 ## Google OAuth
 
@@ -84,7 +86,7 @@ The `admin` / `admin` credentials are intentionally for local demonstration only
 
 ## Admin analytics
 
-The demo `admin` account sees an Analytics link in the top navigation. It shows each user's accumulated visible time in the first four reading sections (welcome, focus, card draw, and interpretation). A FastAPI middleware records each section transition in PostgreSQL; tracking pauses when the tab is hidden or the page is left. User names are shown to the admin, while account emails are represented by a keyed HMAC so they are not stored in plain text.
+The demo `admin` account sees an Analytics link in the top navigation. It shows each user's accumulated visible time in the six reading sections (welcome, spread, topic, card draw, interpretation, and integration). A FastAPI middleware records each section transition in PostgreSQL; tracking pauses when the tab is hidden or the page is left. User names are shown to the admin, while account emails are represented by a keyed HMAC so they are not stored in plain text.
 
 Analytics use the `section_time_events` table. The application requires `DATABASE_URL` and uses `POSTGRES_DB_PASS` as its password when the URL omits it. It uses the `postgresql+asyncpg` driver. The Docker image runs `alembic upgrade head` before starting the application, so the analytics table is created or upgraded during deployment. When starting the app directly (outside Docker), run `alembic upgrade head` first. New schema changes should be created as Alembic revisions and committed with the application code.
 

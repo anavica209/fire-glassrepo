@@ -8,9 +8,18 @@ from pydantic import BaseModel, Field, model_validator
 from app.core.constants import (
     FIELD_NAME,
     FIELD_POSITION,
+    POSITION_ADVICE,
+    POSITION_AVOID,
+    POSITION_CURRENT_SITUATION,
+    POSITION_DO,
     POSITION_FUTURE,
+    POSITION_OBSTACLE,
+    POSITION_OPTION_A,
+    POSITION_OPTION_B,
     POSITION_PAST,
     POSITION_PRESENT,
+    POSITION_SITUATION,
+    READING_COPY,
 )
 from app.core.constants import CARD_TEXT
 
@@ -19,6 +28,14 @@ class CardPosition(str, Enum):
     PAST = POSITION_PAST
     PRESENT = POSITION_PRESENT
     FUTURE = POSITION_FUTURE
+    DO = POSITION_DO
+    AVOID = POSITION_AVOID
+    CURRENT_SITUATION = POSITION_CURRENT_SITUATION
+    OPTION_A = POSITION_OPTION_A
+    OPTION_B = POSITION_OPTION_B
+    SITUATION = POSITION_SITUATION
+    OBSTACLE = POSITION_OBSTACLE
+    ADVICE = POSITION_ADVICE
 
 
 class Card(NamedTuple):
@@ -41,5 +58,5 @@ class ReadingCard(BaseModel):
     @model_validator(mode="after")
     def validate_card_name(self):
         if self.name not in CARDS:
-            raise ValueError("La lectura contiene una carta no reconocida.")
+            raise ValueError(READING_COPY["unknown_card_error"])
         return self

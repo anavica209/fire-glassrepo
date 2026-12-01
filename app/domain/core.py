@@ -28,12 +28,15 @@ from app.core.constants import (
     FIELD_ROLE,
     FIELD_SECTION,
     FIELD_SESSION_ID,
+    FIELD_SPREAD,
     FIELD_SUBJECT,
     FIELD_USER,
-    POSITIONS,
+    READING_COPY,
+    READING_FLOW_SECTION_COUNT,
 )
 from app.domain.cards import ReadingCard
 from app.domain.categories import CategoryKey
+from app.domain.spreads import SpreadType, get_spread
 
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_MINUTES = 30
@@ -53,27 +56,36 @@ if GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET:
 
 class ReadingRequest(BaseModel):
     category: CategoryKey = Field(alias=FIELD_CATEGORY)
+    spread: SpreadType = Field(
+        default=SpreadType.PAST_PRESENT_FUTURE, alias=FIELD_SPREAD
+    )
     question: str = Field(default="", max_length=500, alias=FIELD_QUESTION)
 
 
 class DownloadReadingRequest(BaseModel):
     category: CategoryKey = Field(alias=FIELD_CATEGORY)
+    spread: SpreadType = Field(
+        default=SpreadType.PAST_PRESENT_FUTURE, alias=FIELD_SPREAD
+    )
     cards: list[ReadingCard] = Field(
-        min_length=3, max_length=3, alias=FIELD_CARDS
+        min_length=2, max_length=3, alias=FIELD_CARDS
     )
 
     @model_validator(mode="after")
     def validate_cards(self):
-        if tuple(card.position for card in self.cards) != POSITIONS:
-            raise ValueError("La lectura debe incluir las tres posiciones en orden.")
+        spread = get_spread(self.spread)
+        if tuple(card.position for card in self.cards) != spread.positions:
+            raise ValueError(READING_COPY["download_positions_error"])
         if len({card.name for card in self.cards}) != len(self.cards):
-            raise ValueError("La lectura no puede repetir cartas.")
+            raise ValueError(READING_COPY["duplicate_cards_error"])
         return self
 
 
 class SectionTrackingRequest(BaseModel):
     session_id: UUID = Field(alias=FIELD_SESSION_ID)
-    section: int | None = Field(default=None, ge=1, le=5, alias=FIELD_SECTION)
+    section: int | None = Field(
+        default=None, ge=1, le=READING_FLOW_SECTION_COUNT, alias=FIELD_SECTION
+    )
 
 
 class ActiveSectionSession(TypedDict):
@@ -114,7 +126,7 @@ def require_session_user(request: Request) -> dict[str, str]:
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Inicia sesión para continuar.",
+            detail=READING_COPY["session_required"],
         )
     return user
 
@@ -151,7 +163,7 @@ async def require_user(
 ) -> dict[str, str]:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="El token de acceso es inválido o expiró.",
+        detail=READING_COPY["access_token_invalid"],
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:

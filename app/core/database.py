@@ -12,6 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import DATABASE_URL
+from app.core.constants import READING_FLOW_SECTION_COUNT
 
 engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
 metadata = MetaData()
@@ -25,5 +26,8 @@ section_time_events = Table(
     Column("section", Integer, nullable=False),
     Column("duration_seconds", Float, nullable=False),
     Column("recorded_at", DateTime(timezone=True), nullable=False),
-    CheckConstraint("section BETWEEN 1 AND 5", name="section_range"),
+    CheckConstraint(
+        f"section BETWEEN 1 AND {READING_FLOW_SECTION_COUNT}",
+        name="section_range",
+    ),
 )

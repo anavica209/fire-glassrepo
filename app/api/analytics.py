@@ -20,6 +20,8 @@ from app.core.constants import (
     FIELD_SESSION_ID,
     FIELD_USERNAME,
     FIELD_USER_KEY,
+    READING_FLOW_SECTION_COUNT,
+    READING_FLOW_SECTION_LABELS,
 )
 from app.core.database import engine, section_time_events
 from app.domain.core import (
@@ -50,7 +52,7 @@ async def _load_analytics_records():
             ),
             1,
         ).label(f"section_{section}")
-        for section in range(1, 6)
+        for section in range(1, READING_FLOW_SECTION_COUNT + 1)
     ]
     statement = (
         select(
@@ -77,7 +79,7 @@ async def analytics_page(
     for result in results:
         durations = [
             result[f"section_{section}"] or 0
-            for section in range(1, 6)
+            for section in range(1, READING_FLOW_SECTION_COUNT + 1)
         ]
         rows.append(
             {
@@ -90,14 +92,8 @@ async def analytics_page(
                         FIELD_FORMATTED: f"{int(seconds) // 60} min {int(seconds) % 60} s",
                     }
                     for section, label, seconds in zip(
-                        range(1, 6),
-                        (
-                            "Bienvenida",
-                            "Enfoque",
-                            "El encuentro",
-                            "Tu lectura",
-                            "Integrar",
-                        ),
+                        range(1, READING_FLOW_SECTION_COUNT + 1),
+                        READING_FLOW_SECTION_LABELS,
                         durations,
                         strict=True,
                     )
@@ -107,7 +103,11 @@ async def analytics_page(
     return templates.TemplateResponse(
         request=request,
         name="analytics.html",
-        context={FIELD_ROWS: rows, FIELD_ADMIN: _admin},
+        context={
+            FIELD_ROWS: rows,
+            FIELD_ADMIN: _admin,
+            "section_labels": READING_FLOW_SECTION_LABELS,
+        },
     )
 
 

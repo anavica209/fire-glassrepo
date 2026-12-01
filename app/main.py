@@ -55,6 +55,7 @@ async def record_section_time(request: Request, call_next):
     current = active_section_sessions.get(tracking_key)
     next_section = event[FIELD_SECTION]
     if current is not None and current[FIELD_SECTION] != next_section:
+        del active_section_sessions[tracking_key]
         elapsed = max(0.0, time.monotonic() - current[FIELD_STARTED_AT])
         if elapsed > 0:
             await save_section_duration(
@@ -63,7 +64,6 @@ async def record_section_time(request: Request, call_next):
                 current[FIELD_SECTION],
                 elapsed,
             )
-        del active_section_sessions[tracking_key]
 
     if next_section is not None and tracking_key not in active_section_sessions:
         active_section_sessions[tracking_key] = {

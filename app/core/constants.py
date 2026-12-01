@@ -16,6 +16,8 @@ FIELD_USER: Final = "user"
 FIELD_CATEGORY: Final = "category"
 FIELD_CATEGORY_LABEL: Final = "category_label"
 FIELD_CATEGORY_FOCUS: Final = "category_focus"
+FIELD_SPREAD: Final = "spread"
+FIELD_SPREAD_LABEL: Final = "spread_label"
 FIELD_QUESTION: Final = "question"
 FIELD_CARDS: Final = "cards"
 FIELD_POSITION: Final = "position"
@@ -33,6 +35,10 @@ FIELD_DURATIONS: Final = "durations"
 FIELD_LABEL: Final = "label"
 FIELD_SECONDS: Final = "seconds"
 FIELD_FORMATTED: Final = "formatted"
+SPREAD_PAST_PRESENT_FUTURE: Final = "past_present_future"
+SPREAD_ADVICE: Final = "advice"
+SPREAD_DECISION: Final = "decision"
+SPREAD_SITUATION_OBSTACLE_ADVICE: Final = "situation_obstacle_advice"
 
 API_FIELDS: Final = {
     "accessToken": FIELD_ACCESS_TOKEN,
@@ -49,6 +55,8 @@ API_FIELDS: Final = {
     "question": FIELD_QUESTION,
     "section": FIELD_SECTION,
     "sessionId": FIELD_SESSION_ID,
+    "spread": FIELD_SPREAD,
+    "spreadLabel": FIELD_SPREAD_LABEL,
 }
 
 DEMO_USERNAME: Final = "admin"
@@ -72,9 +80,52 @@ CATEGORY_IDS: Final = {
     "general": CATEGORY_GENERAL,
 }
 
+CATEGORY_DESCRIPTIONS: Final = {
+    CATEGORY_LOVE: "Vínculos, afecto y conexión",
+    CATEGORY_WORK: "Proyectos, rumbo y recursos",
+    CATEGORY_GROWTH: "Autoconocimiento y cambios",
+    CATEGORY_GENERAL: "Una mirada abierta a tu momento",
+}
+READING_FLOW_SECTION_LABELS: Final = (
+    "Bienvenida",
+    "Tu tirada",
+    "Tu tema",
+    "El encuentro",
+    "Tu lectura",
+    "Integrar",
+)
+READING_FLOW_SECTION_COUNT: Final = len(READING_FLOW_SECTION_LABELS)
+
+SPREAD_TEXT: Final = {
+    SPREAD_PAST_PRESENT_FUTURE: (
+        "Pasado, presente y futuro",
+        "Comprende tu camino y las posibilidades que se abren.",
+    ),
+    SPREAD_ADVICE: (
+        "Tirada de consejo",
+        "Descubre qué hacer y qué conviene evitar.",
+    ),
+    SPREAD_DECISION: (
+        "Toma de decisiones",
+        "Explora tu situación y dos caminos posibles.",
+    ),
+    SPREAD_SITUATION_OBSTACLE_ADVICE: (
+        "Situación, obstáculo y consejo",
+        "Mira qué ocurre, qué lo dificulta y qué puede ayudarte.",
+    ),
+}
+
 POSITION_PAST: Final = "Pasado"
 POSITION_PRESENT: Final = "Presente"
 POSITION_FUTURE: Final = "Lo que viene"
+POSITION_DO: Final = "Lo que debes hacer"
+POSITION_AVOID: Final = "Lo que debes evitar"
+POSITION_CURRENT_SITUATION: Final = "Situación actual"
+POSITION_OPTION_A: Final = "Opción A"
+POSITION_OPTION_B: Final = "Opción B"
+POSITION_SITUATION: Final = "Situación"
+POSITION_OBSTACLE: Final = "Obstáculo"
+POSITION_ADVICE: Final = "Consejo"
 
 CARD_FOOL: Final = "El Loco"
 CARD_MAGICIAN: Final = "El Mago"
@@ -114,6 +165,151 @@ POSITION_LABELS = {
     POSITION_PAST: "Lo que te trajo hasta aquí",
     POSITION_PRESENT: "Lo que está vivo ahora",
     POSITION_FUTURE: "Una posibilidad en el horizonte",
+    POSITION_DO: "Una acción que puedes considerar",
+    POSITION_AVOID: "Algo que conviene observar o evitar",
+    POSITION_CURRENT_SITUATION: "Lo que está ocurriendo ahora",
+    POSITION_OPTION_A: "Una posibilidad para explorar",
+    POSITION_OPTION_B: "Otra posibilidad para explorar",
+    POSITION_SITUATION: "El contexto que te rodea",
+    POSITION_OBSTACLE: "Lo que pide atención",
+    POSITION_ADVICE: "Una orientación para avanzar",
+}
+
+READING_COPY: Final = {
+    "page_title": "Tu lectura · Fire glass",
+    "diary_open": "Mi diario",
+    "diary_eyebrow": "TU ESPACIO DE REFLEXIÓN",
+    "diary_title": "Diario de",
+    "diary_title_emphasis": "lecturas.",
+    "diary_close": "Cerrar diario",
+    "diary_privacy": "Tus lecturas se guardan en este dispositivo.",
+    "diary_empty": (
+        "Aún no tienes lecturas guardadas. Cuando una lectura te acompañe, "
+        "guárdala aquí."
+    ),
+    "diary_default_category": "Lectura",
+    "diary_default_spread": SPREAD_TEXT[SPREAD_PAST_PRESENT_FUTURE][0],
+    "diary_unknown_date": "Fecha desconocida",
+    "diary_format_error": "El diario guardado tiene un formato inesperado.",
+    "diary_read_error": "No se pudo leer el diario.",
+    "diary_open_error": "No se pudo abrir el diario.",
+    "stepper_label": "Progreso de la lectura",
+    "welcome_eyebrow": "UN MOMENTO SOLO PARA TI",
+    "welcome_heading_first": "Tómate un momento",
+    "welcome_heading_connector": "para",
+    "welcome_heading_emphasis": "respirar",
+    "welcome_heading_last": "profundo.",
+    "welcome_intro_first": "Este es tu espacio de claridad.",
+    "welcome_intro_last": (
+        "No hay respuestas correctas, solo las que resuenan contigo."
+    ),
+    "welcome_start": "Comenzar mi lectura",
+    "welcome_whisper": "INHALA. EXHALA. ESTÁS AQUÍ.",
+    "spread_step": "PASO 02 · ELIGE TU TIRADA",
+    "spread_heading_first": "¿Qué te gustaría",
+    "spread_heading_emphasis": "explorar",
+    "spread_heading_last": "hoy?",
+    "spread_intro": "Elige una tirada y el tema sobre el que buscas claridad.",
+    "spread_group_label": "Elige el tipo de tirada",
+    "category_step": "PASO 03 · TU INTENCIÓN",
+    "category_heading_first": "¿Sobre qué aspecto de tu vida",
+    "category_heading_connector": "buscas",
+    "category_heading_emphasis": "claridad",
+    "category_heading_last": "hoy?",
+    "category_intro": "Elige lo que más se acerca a lo que estás viviendo.",
+    "category_prompt": "ELIGE EL TEMA DE TU LECTURA",
+    "category_group_label": "Elige el tema de tu lectura",
+    "question_label": "TU PREGUNTA",
+    "optional_label": "OPCIONAL",
+    "question_placeholder": (
+        "Escribe aquí tu pregunta o lo que te inquieta en este momento…"
+    ),
+    "question_display": "“{question}”",
+    "back": "← Volver",
+    "continue": "Continuar",
+    "category_prefix": "· {category}",
+    "shuffle_step": "PASO 04 · EL ENCUENTRO",
+    "shuffle_heading_first": "Deja que la intuición",
+    "shuffle_heading_connector": "marque el",
+    "shuffle_heading_emphasis": "ritmo.",
+    "shuffle_instruction": "Mantén tu pregunta en mente y mezcla el mazo.",
+    "shuffle_button": "Mezclar las cartas",
+    "reveal_reading": "Ver mi lectura",
+    "selection_waiting_singular": "{count} carta espera por ti.",
+    "selection_waiting_plural": "{count} cartas esperan por ti.",
+    "card_singular": "carta",
+    "cards_plural": "cartas",
+    "selection_complete": (
+        "Tus cartas te esperan. Cuando estés listo, descubre su mensaje."
+    ),
+    "selection_progress": (
+        "Has elegido {count} de {required} cartas. Toca otra para continuar."
+    ),
+    "choice_aria_label": "Elegir carta {number}, {position}",
+    "choice_prompt": "Toca para elegir",
+    "choice_selected": "Elegida ✳",
+    "shuffle_loading": (
+        "Respira y mantén tu pregunta en mente mientras el mazo encuentra su lugar."
+    ),
+    "shuffle_choose_cards": "Elige las {count} cartas que te llamen.",
+    "shuffle_error": "No pudimos mezclar el mazo. Inténtalo de nuevo.",
+    "shuffle_network_error": (
+        "No pudimos conectar con Fire glass. Comprueba que Uvicorn siga "
+        "ejecutándose en esta dirección y vuelve a intentarlo."
+    ),
+    "generic_error": "Ocurrió un error inesperado.",
+    "shuffle_ready": "Tu lectura está lista cuando tú lo estés.",
+    "reading_step": "PASO 05 · TU LECTURA",
+    "reading_default_title": "Una carta a la vez.",
+    "previous_card": "Ver carta anterior",
+    "next_card": "Ver carta siguiente",
+    "card_aria_label": "Carta de tarot",
+    "progress_aria_label": "Carta actual",
+    "card_progress_aria_label": "Ver carta {number}: {position}",
+    "swipe_hint": "DESLIZA O USA LAS FLECHAS PARA EXPLORAR",
+    "show_cards": "← Ver las cartas",
+    "next_card_action": "Siguiente carta",
+    "finish_reading": "Reflexionar sobre mi lectura",
+    "closing_step": "PASO 06 · INTEGRAR",
+    "closing_heading_first": "Las cartas muestran tendencias,",
+    "closing_heading_second": "pero tú tienes el poder de",
+    "closing_heading_emphasis": "moldear tu destino.",
+    "closing_prompt": "¿Qué acción tomarás hoy?",
+    "save_reading": "Guardar en mi diario",
+    "download_reading": "Descargar mis cartas",
+    "finish_session": "Terminar sesión",
+    "download_loading": "Preparando tus imágenes…",
+    "download_generic_error": "No se pudo preparar la descarga de la lectura.",
+    "download_filename": "lectura-fire-glass.zip",
+    "download_content_disposition": 'attachment; filename="{filename}"',
+    "download_success": "Descarga iniciada: incluye una imagen por cada carta.",
+    "network_error": (
+        "No pudimos conectar con Fire glass. Comprueba que el servidor siga activo."
+    ),
+    "download_error": "No se pudo descargar la lectura.",
+    "saved_button": "Guardada en mi diario ✓",
+    "save_success": (
+        "Lectura guardada en este dispositivo. Puedes volver a ella desde el diario."
+    ),
+    "save_error_prefix": "No se pudo guardar la lectura: {error}",
+    "save_generic_error": "No se pudo guardar la lectura en este dispositivo.",
+    "session_expired": "Tu sesión expiró. Vuelve a iniciar sesión.",
+    "session_validation_error": "No se pudo validar tu sesión. Inténtalo de nuevo.",
+    "session_required": "Inicia sesión para continuar.",
+    "access_token_invalid": "El token de acceso es inválido o expiró.",
+    "download_positions_error": (
+        "La lectura no incluye las posiciones de la tirada en orden."
+    ),
+    "duplicate_cards_error": "La lectura no puede repetir cartas.",
+    "unknown_card_error": "La lectura contiene una carta no reconocida.",
+    "svg_header": "TU LECTURA",
+    "svg_brand": "FIRE GLASS",
+    "svg_title_suffix": " — Fire glass",
+    "svg_interpretation": "Interpretación",
+    "svg_keywords": "PALABRAS CLAVE",
+    "svg_focus": "PARA TENER EN CUENTA",
+    "svg_footer": "Las cartas muestran tendencias; tú moldeas tu camino.",
+    "footer_tagline": "LA INTUICIÓN ES UNA FORMA DE LUZ",
 }
 
 CATEGORY_TEXT = {

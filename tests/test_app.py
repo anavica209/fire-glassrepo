@@ -14,6 +14,7 @@ from app.core.constants import (
     FIELD_CARDS,
     FIELD_CATEGORY,
     FIELD_CATEGORY_LABEL,
+    FIELD_DETAIL,
     FIELD_GRANT_TYPE,
     FIELD_INTERPRETATION,
     FIELD_KEYWORDS,
@@ -21,6 +22,7 @@ from app.core.constants import (
     FIELD_PASSWORD,
     FIELD_POSITION,
     FIELD_QUESTION,
+    FIELD_SPREAD,
     FIELD_USERNAME,
     GRANT_TYPE_PASSWORD,
     GENERAL_QUESTION,
@@ -28,9 +30,11 @@ from app.core.constants import (
     INVALID_PASSWORD,
     POSITION_PRESENT,
     POSITIONS,
+    READING_COPY,
     SAMPLE_CARDS,
     SAMPLE_QUESTION,
 )
+from app.domain.spreads import SpreadType
 from app.main import app
 
 
@@ -131,6 +135,71 @@ def test_reading_returns_three_distinct_cards_and_normalizes_question(
     )
 
 
+@pytest.mark.parametrize(
+    ("spread", "expected_positions"),
+    [
+        ("advice", ["Lo que debes hacer", "Lo que debes evitar"]),
+        ("decision", ["Situación actual", "Opción A", "Opción B"]),
+        (
+            "situation_obstacle_advice",
+            ["Situación", "Obstáculo", "Consejo"],
+        ),
+    ],
+)
+def test_reading_returns_cards_for_selected_spread(
+    client, auth_headers, spread, expected_positions
+):
+    response = client.post(
+        "/api/reading",
+        headers=auth_headers,
+        json={FIELD_CATEGORY: CATEGORY_GENERAL, FIELD_SPREAD: spread},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["spread"] == spread
+    assert len(result[FIELD_CARDS]) == len(expected_positions)
+    assert [card[FIELD_POSITION] for card in result[FIELD_CARDS]] == expected_positions
+
+
+def test_download_accepts_two_card_advice_spread(client, auth_headers):
+    response = client.post(
+        "/api/reading/download",
+        headers=auth_headers,
+        json={
+            FIELD_CATEGORY: CATEGORY_GENERAL,
+            FIELD_SPREAD: SpreadType.ADVICE.value,
+            FIELD_CARDS: [
+                {FIELD_POSITION: "Lo que debes hacer", FIELD_NAME: "El Mago"},
+                {FIELD_POSITION: "Lo que debes evitar", FIELD_NAME: "La Luna"},
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as archive:
+        assert len(archive.namelist()) == 2
+        assert "LO QUE DEBES HACER" in archive.read(archive.namelist()[0]).decode()
+
+
+def test_download_rejects_cards_from_a_different_spread(client, auth_headers):
+    response = client.post(
+        "/api/reading/download",
+        headers=auth_headers,
+        json={
+            FIELD_CATEGORY: CATEGORY_GENERAL,
+            FIELD_SPREAD: SpreadType.ADVICE.value,
+            FIELD_CARDS: SAMPLE_CARDS[:2],
+        },
+    )
+
+    assert response.status_code == 422
+    assert any(
+        READING_COPY["download_positions_error"] in error["msg"]
+        for error in response.json()[FIELD_DETAIL]
+    )
+
+
 def test_reading_rejects_unknown_category(client, auth_headers):
     response = client.post(
         "/api/reading",
@@ -159,6 +228,33 @@ def test_download_rejects_repeated_cards(client, auth_headers):
     )
 
     assert response.status_code == 422
+    assert any(
+        READING_COPY["duplicate_cards_error"] in error["msg"]
+        for error in response.json()[FIELD_DETAIL]
+    )
+
+
+def test_download_rejects_unrecognized_cards_with_centralized_message(
+    client, auth_headers
+):
+    response = client.post(
+        "/api/reading/download",
+        headers=auth_headers,
+        json={
+            FIELD_CATEGORY: CATEGORY_GENERAL,
+            FIELD_SPREAD: SpreadType.ADVICE.value,
+            FIELD_CARDS: [
+                {FIELD_POSITION: "Lo que debes hacer", FIELD_NAME: "Carta desconocida"},
+                {FIELD_POSITION: "Lo que debes evitar", FIELD_NAME: "La Luna"},
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    assert any(
+        READING_COPY["unknown_card_error"] in error["msg"]
+        for error in response.json()[FIELD_DETAIL]
+    )
 
 
 def test_download_returns_zip_with_one_svg_per_card(client, auth_headers):

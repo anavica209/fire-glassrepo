@@ -1,6 +1,7 @@
 const screens = [...document.querySelectorAll("[data-screen]")];
 const stepDots = [...document.querySelectorAll("[data-step-dot]")];
 const categoryOptions = [...document.querySelectorAll("[data-category]")];
+const spreadOptions = [...document.querySelectorAll("[data-spread]")];
 const shuffleButton = document.querySelector("#shuffle-button");
 const revealButton = document.querySelector("#reveal-button");
 const choiceRow = document.querySelector("#choice-row");
@@ -13,9 +14,13 @@ const diaryDialog = document.querySelector("#diary-dialog");
 const diaryList = document.querySelector("#diary-list");
 const sessionLayout = document.querySelector(".session-layout");
 const apiFields = JSON.parse(sessionLayout.dataset.apiFields);
+const readingCopy = JSON.parse(sessionLayout.dataset.readingCopy);
 const diaryKey = `fire-glass-reading-diary:${sessionLayout.dataset.userId}`;
 const reading = {
   category: sessionLayout.dataset.defaultCategory,
+  spread: spreadOptions[0].dataset.spread,
+  spreadLabel: spreadOptions[0].querySelector("strong").textContent,
+  cardCount: Number(spreadOptions[0].dataset.cardCount),
   categoryFocus: "",
   question: "",
   cards: [],
@@ -60,10 +65,10 @@ async function getAccessToken() {
   const response = await fetch("/auth/session-token", { method: "POST" });
   if (response.status === 401) {
     window.location.assign("/login");
-    throw new Error("Tu sesión expiró. Vuelve a iniciar sesión.");
+    throw new Error(readingCopy.session_expired);
   }
   if (!response.ok) {
-    throw new Error("No se pudo validar tu sesión. Inténtalo de nuevo.");
+    throw new Error(readingCopy.session_validation_error);
   }
 
   const result = await response.json();
@@ -95,7 +100,7 @@ async function authenticatedFetch(url, options) {
 function getSavedReadings() {
   const savedReadings = JSON.parse(localStorage.getItem(diaryKey) || "[]");
   if (!Array.isArray(savedReadings)) {
-    throw new Error("El diario guardado tiene un formato inesperado.");
+    throw new Error(readingCopy.diary_format_error);
   }
   return savedReadings;
 }
@@ -108,7 +113,7 @@ function updateDiaryCount() {
   } catch (error) {
     count.textContent = "!";
     count.title =
-      error instanceof Error ? error.message : "No se pudo leer el diario.";
+      error instanceof Error ? error.message : readingCopy.diary_read_error;
   }
 }
 
@@ -118,7 +123,7 @@ function renderDiary() {
     const empty = document.createElement("p");
     empty.className = "diary-empty";
     empty.textContent =
-      "Aún no tienes lecturas guardadas. Cuando una lectura te acompañe, guárdala aquí.";
+      readingCopy.diary_empty;
     diaryList.replaceChildren(empty);
     return;
   }
@@ -131,16 +136,20 @@ function renderDiary() {
       heading.className = "diary-entry-heading";
       const category = document.createElement("span");
       category.className = "diary-entry-category";
-      category.textContent = savedReading.categoryLabel || savedReading.category || "Lectura";
+      category.textContent =
+        savedReading.categoryLabel || savedReading.category || readingCopy.diary_default_category;
+      const spread = document.createElement("span");
+      spread.className = "diary-entry-spread";
+      spread.textContent = savedReading.spreadLabel || readingCopy.diary_default_spread;
       const date = document.createElement("time");
       const parsedDate = new Date(savedReading.date);
       date.textContent = Number.isNaN(parsedDate.getTime())
-        ? "Fecha desconocida"
+        ? readingCopy.diary_unknown_date
         : new Intl.DateTimeFormat("es", {
             dateStyle: "medium",
             timeStyle: "short",
           }).format(parsedDate);
-      heading.append(category, date);
+      heading.append(category, spread, date);
       entry.append(heading);
 
       if (savedReading.question) {
@@ -187,7 +196,7 @@ document.querySelector("#open-diary").addEventListener("click", () => {
     const message = document.createElement("p");
     message.className = "diary-error";
     message.textContent =
-      error instanceof Error ? error.message : "No se pudo abrir el diario.";
+      error instanceof Error ?       error.message : readingCopy.diary_open_error;
     diaryList.replaceChildren(message);
   }
   diaryDialog.showModal();
@@ -199,7 +208,7 @@ document.querySelector("#close-diary").addEventListener("click", () => {
 document.querySelector("#download-reading").addEventListener("click", async (event) => {
   const downloadButton = event.currentTarget;
   downloadButton.disabled = true;
-  downloadButton.textContent = "Preparando tus imágenes…";
+  downloadButton.textContent = readingCopy.download_loading;
   actionFeedback.textContent = "";
   try {
     const response = await authenticatedFetch("/api/reading/download", {
@@ -207,6 +216,7 @@ document.querySelector("#download-reading").addEventListener("click", async (eve
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         [apiFields.category]: reading.category,
+        [apiFields.spread]: reading.spread,
         [apiFields.cards]: reading.cards.map((card) => ({
           [apiFields.position]: card.position,
           [apiFields.name]: card.name,
@@ -218,29 +228,30 @@ document.querySelector("#download-reading").addEventListener("click", async (eve
       throw new Error(
         typeof result[apiFields.detail] === "string"
           ? result[apiFields.detail]
-          : "No se pudo preparar la descarga de la lectura.",
+          : readingCopy.download_generic_error,
       );
     }
 
     const downloadUrl = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = downloadUrl;
-    link.download = "lectura-fire-glass.zip";
+    link.download = readingCopy.download_filename;
     document.body.append(link);
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-    actionFeedback.textContent = "Descarga iniciada: incluye una imagen por cada carta.";
+    actionFeedback.textContent = readingCopy.download_success;
   } catch (error) {
     actionFeedback.textContent =
       error instanceof TypeError
-        ? "No pudimos conectar con Fire glass. Comprueba que el servidor siga activo."
+        ? readingCopy.network_error
         : error instanceof Error
           ? error.message
-          : "No se pudo descargar la lectura.";
+          : readingCopy.download_error;
   } finally {
     downloadButton.disabled = false;
-    downloadButton.innerHTML = 'Descargar mis cartas <span aria-hidden="true">↓</span>';
+    downloadButton.innerHTML =
+      `${readingCopy.download_reading} <span aria-hidden="true">↓</span>`;
   }
 });
 
@@ -280,8 +291,33 @@ document.querySelectorAll(".flow-next, .flow-back").forEach((button) => {
   });
 });
 
+function waitingForCardsMessage(count) {
+  const message =
+    count === 1
+      ? readingCopy.selection_waiting_singular
+      : readingCopy.selection_waiting_plural;
+  return message.replace("{count}", String(count));
+}
+
+function resetDraw() {
+  reading.cards = [];
+  reading.selected.clear();
+  reading.currentCard = 0;
+  choiceRow.hidden = true;
+  choiceRow.replaceChildren();
+  document.querySelector("#shuffle-deck").hidden = false;
+  shuffleButton.hidden = false;
+  revealButton.hidden = true;
+  revealButton.disabled = true;
+  selectionCount.textContent = waitingForCardsMessage(reading.cardCount);
+  document.querySelector("#shuffle-instruction").textContent =
+    readingCopy.shuffle_instruction;
+  errorMessage.hidden = true;
+}
+
 categoryOptions.forEach((option) => {
   option.addEventListener("click", () => {
+    if (reading.category !== option.dataset.category) resetDraw();
     reading.category = option.dataset.category;
     categoryOptions.forEach((item) => {
       const selected = item === option;
@@ -291,13 +327,33 @@ categoryOptions.forEach((option) => {
   });
 });
 
+spreadOptions.forEach((option) => {
+  option.addEventListener("click", () => {
+    if (reading.spread !== option.dataset.spread) resetDraw();
+    reading.spread = option.dataset.spread;
+    reading.cardCount = Number(option.dataset.cardCount);
+    reading.spreadLabel = option.querySelector("strong").textContent;
+    selectionCount.textContent = waitingForCardsMessage(reading.cardCount);
+    spreadOptions.forEach((item) => {
+      const selected = item === option;
+      item.classList.toggle("is-selected", selected);
+      item.setAttribute("aria-pressed", String(selected));
+    });
+  });
+});
+
+document.querySelector("#reading-question").addEventListener("input", resetDraw);
+
 function updateSelection() {
   const count = reading.selected.size;
+  const required = reading.cards.length;
   selectionCount.textContent =
-    count === 3
-      ? "Las tres cartas te esperan. Cuando estés listo, descubre su mensaje."
-      : `Has elegido ${count} de 3 cartas. Toca otra para continuar.`;
-  revealButton.disabled = count !== 3;
+    count === required
+      ? readingCopy.selection_complete
+      : readingCopy.selection_progress
+          .replace("{count}", String(count))
+          .replace("{required}", String(required));
+  revealButton.disabled = count !== required;
 }
 
 function renderChoices() {
@@ -306,7 +362,12 @@ function renderChoices() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "choice-card";
-      button.setAttribute("aria-label", `Elegir carta ${index + 1}, ${card.position}`);
+      button.setAttribute(
+        "aria-label",
+        readingCopy.choice_aria_label
+          .replace("{number}", String(index + 1))
+          .replace("{position}", card.position),
+      );
       button.setAttribute("aria-pressed", "false");
       const indexLabel = document.createElement("span");
       indexLabel.className = "choice-index";
@@ -319,19 +380,19 @@ function renderChoices() {
       position.textContent = card.position;
       const status = document.createElement("span");
       status.className = "choice-status";
-      status.textContent = "Toca para elegir";
+      status.textContent = readingCopy.choice_prompt;
       button.append(indexLabel, symbol, position, status);
       button.addEventListener("click", () => {
         if (reading.selected.has(index)) {
           reading.selected.delete(index);
           button.classList.remove("is-picked");
           button.setAttribute("aria-pressed", "false");
-          status.textContent = "Toca para elegir";
+          status.textContent = readingCopy.choice_prompt;
         } else {
           reading.selected.add(index);
           button.classList.add("is-picked");
           button.setAttribute("aria-pressed", "true");
-          status.textContent = "Elegida ✳";
+          status.textContent = readingCopy.choice_selected;
         }
         updateSelection();
       });
@@ -345,7 +406,7 @@ shuffleButton.addEventListener("click", async () => {
   shuffleButton.classList.add("is-loading");
   errorMessage.hidden = true;
   document.querySelector("#shuffle-instruction").textContent =
-    "Respira y mantén tu pregunta en mente mientras el mazo encuentra su lugar.";
+    readingCopy.shuffle_loading;
   document.querySelector("#shuffle-deck").classList.add("is-shuffling");
 
   try {
@@ -354,6 +415,7 @@ shuffleButton.addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         [apiFields.category]: reading.category,
+        [apiFields.spread]: reading.spread,
         [apiFields.question]: document.querySelector("#reading-question").value.trim(),
       }),
     });
@@ -362,12 +424,14 @@ shuffleButton.addEventListener("click", async () => {
       return;
     }
     if (!response.ok) {
-      throw new Error("No pudimos mezclar el mazo. Inténtalo de nuevo.");
+      throw new Error(readingCopy.shuffle_error);
     }
 
     const result = await response.json();
     reading.category = result[apiFields.category];
     reading.categoryFocus = result[apiFields.categoryFocus];
+    reading.spread = result[apiFields.spread];
+    reading.spreadLabel = result[apiFields.spreadLabel];
     reading.question = result[apiFields.question];
     reading.cards = result[apiFields.cards].map((card) => ({
       position: card[apiFields.position],
@@ -376,6 +440,7 @@ shuffleButton.addEventListener("click", async () => {
       keywords: card[apiFields.keywords],
       interpretation: card[apiFields.interpretation],
     }));
+    reading.cardCount = reading.cards.length;
     reading.selected.clear();
     renderChoices();
     document.querySelector("#shuffle-deck").hidden = true;
@@ -383,18 +448,22 @@ shuffleButton.addEventListener("click", async () => {
     shuffleButton.hidden = true;
     revealButton.hidden = false;
     document.querySelector("#shuffle-instruction").textContent =
-      "Desliza la intuición: toca las cartas que quieras elegir.";
+      readingCopy.shuffle_choose_cards.replace(
+        "{count}",
+        String(reading.cards.length),
+      );
+    selectionCount.textContent = waitingForCardsMessage(reading.cards.length);
     updateSelection();
   } catch (error) {
     errorMessage.textContent =
       error instanceof TypeError
-        ? "No pudimos conectar con Fire glass. Comprueba que Uvicorn siga ejecutándose en esta dirección y vuelve a intentarlo."
+        ? readingCopy.shuffle_network_error
         : error instanceof Error
           ? error.message
-          : "Ocurrió un error inesperado.";
+          : readingCopy.generic_error;
     errorMessage.hidden = false;
     document.querySelector("#shuffle-instruction").textContent =
-      "Tu lectura está lista cuando tú lo estés.";
+      readingCopy.shuffle_ready;
   } finally {
     shuffleButton.disabled = false;
     shuffleButton.classList.remove("is-loading");
@@ -435,7 +504,12 @@ function renderCard() {
       const dot = document.createElement("button");
       dot.type = "button";
       dot.className = `progress-dot${index === reading.currentCard ? " is-active" : ""}`;
-      dot.setAttribute("aria-label", `Ver carta ${index + 1}: ${reading.cards[index].position}`);
+      dot.setAttribute(
+        "aria-label",
+        readingCopy.card_progress_aria_label
+          .replace("{number}", String(index + 1))
+          .replace("{position}", reading.cards[index].position),
+      );
       dot.setAttribute("aria-current", index === reading.currentCard ? "step" : "false");
       dot.addEventListener("click", () => {
         reading.currentCard = index;
@@ -454,24 +528,29 @@ function renderCard() {
 }
 
 revealButton.addEventListener("click", () => {
-  if (reading.selected.size !== 3) return;
+  if (reading.selected.size !== reading.cards.length) return;
   reading.currentCard = 0;
   const saveButton = document.querySelector("#save-reading");
   saveButton.disabled = false;
-  saveButton.innerHTML = 'Guardar en mi diario <span aria-hidden="true">↗</span>';
+  saveButton.innerHTML =
+    `${readingCopy.save_reading} <span aria-hidden="true">↗</span>`;
   const selectedCategory = categoryOptions.find(
     (option) => option.dataset.category === reading.category,
   );
   document.querySelector("#reading-category").textContent = selectedCategory
-    ? `· ${selectedCategory.querySelector("strong").textContent}`
+    ? readingCopy.category_prefix.replace(
+        "{category}",
+        selectedCategory.querySelector("strong").textContent,
+      )
     : "";
   const questionDisplay = document.querySelector("#reading-question-display");
   questionDisplay.hidden = !reading.question;
-  questionDisplay.textContent = reading.question ? `“${reading.question}”` : "";
-  document.querySelector("#reading-title").innerHTML =
-    "Una carta a la vez.<br />Un espacio para <em>escuchar.</em>";
+  questionDisplay.textContent = reading.question
+    ? readingCopy.question_display.replace("{question}", reading.question)
+    : "";
+  document.querySelector("#reading-title").textContent = reading.spreadLabel;
   renderCard();
-  showScreen(3);
+  showScreen(4);
 });
 
 function moveCard(direction) {
@@ -489,12 +568,16 @@ document.querySelector("#reading-finish").addEventListener("click", () => {
   summary.replaceChildren(
     ...reading.cards.map((card) => {
       const item = document.createElement("span");
-      item.textContent = card.name;
+      item.textContent = `${card.position} · ${card.name}`;
       return item;
     }),
   );
+  const spreadLabel = document.createElement("p");
+  spreadLabel.className = "closing-spread-label";
+  spreadLabel.textContent = reading.spreadLabel;
+  summary.prepend(spreadLabel);
   actionFeedback.textContent = "";
-  showScreen(4);
+  showScreen(5);
 });
 
 const interpretationLayout = document.querySelector("#interpretation-layout");
@@ -511,7 +594,7 @@ interpretationLayout.addEventListener("pointercancel", () => {
   touchStartX = null;
 });
 document.addEventListener("keydown", (event) => {
-  if (Number(document.querySelector(".flow-screen.is-active")?.dataset.screen) !== 3) return;
+  if (Number(document.querySelector(".flow-screen.is-active")?.dataset.screen) !== 4) return;
   if (event.key === "ArrowRight") moveCard(1);
   if (event.key === "ArrowLeft") moveCard(-1);
 });
@@ -521,6 +604,8 @@ document.querySelector("#save-reading").addEventListener("click", () => {
     const savedReadings = getSavedReadings();
     savedReadings.unshift({
       date: new Date().toISOString(),
+      spread: reading.spread,
+      spreadLabel: reading.spreadLabel,
       category: reading.category,
       categoryFocus: reading.categoryFocus,
       categoryLabel:
@@ -537,36 +622,26 @@ document.querySelector("#save-reading").addEventListener("click", () => {
     });
     localStorage.setItem(diaryKey, JSON.stringify(savedReadings.slice(0, 100)));
     document.querySelector("#save-reading").disabled = true;
-    document.querySelector("#save-reading").textContent = "Guardada en mi diario ✓";
+    document.querySelector("#save-reading").textContent = readingCopy.saved_button;
     updateDiaryCount();
     actionFeedback.textContent =
-      "Lectura guardada en este dispositivo. Puedes volver a ella desde el diario.";
+      readingCopy.save_success;
   } catch (error) {
     actionFeedback.textContent =
       error instanceof Error
-        ? `No se pudo guardar la lectura: ${error.message}`
-        : "No se pudo guardar la lectura en este dispositivo.";
+        ? readingCopy.save_error_prefix.replace("{error}", error.message)
+        : readingCopy.save_generic_error;
   }
 });
 
 document.querySelector("#finish-session").addEventListener("click", () => {
   reading.cards = [];
-  reading.selected.clear();
-  reading.currentCard = 0;
+  resetDraw();
   reading.question = "";
   reading.categoryFocus = "";
   document.querySelector("#reading-question").value = "";
-  document.querySelector("#shuffle-deck").hidden = false;
-  choiceRow.hidden = true;
-  choiceRow.replaceChildren();
-  shuffleButton.hidden = false;
-  revealButton.hidden = true;
-  revealButton.disabled = true;
-  selectionCount.textContent = "Tres cartas esperan por ti.";
-  document.querySelector("#shuffle-instruction").textContent =
-    "Mantén tu pregunta en mente y mezcla el mazo.";
-  errorMessage.hidden = true;
   updateDiaryCount();
+  selectionCount.textContent = waitingForCardsMessage(reading.cardCount);
   showScreen(0);
 });
 

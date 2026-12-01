@@ -21,15 +21,18 @@ from app.core.constants import (
     FIELD_POSITION,
     FIELD_POSITION_LABEL,
     FIELD_QUESTION,
+    FIELD_SPREAD,
+    FIELD_SPREAD_LABEL,
+    READING_COPY,
 )
 from app.domain.cards import CARDS, MAJOR_ARCANA, ReadingCard
 from app.domain.categories import CATEGORIES, CategoryKey
-from app.core.constants import POSITION_LABELS, POSITIONS
 from app.domain.core import (
     DownloadReadingRequest,
     ReadingRequest,
     require_user,
 )
+from app.domain.spreads import get_spread
 
 router = APIRouter()
 
@@ -50,22 +53,22 @@ _CARD_IMAGE_TEMPLATE = Template(
   </defs>
   <rect width="1200" height="1600" fill="#0b131b"/>
   <rect x="34" y="34" width="1132" height="1532" rx="8" fill="none" stroke="#30414c"/>
-  <text x="84" y="94" fill="#f0d7ae" font-family="Georgia,serif" font-size="26" letter-spacing="5">FIRE GLASS</text>
-  <text x="1116" y="94" fill="#8d99a9" font-family="Arial,sans-serif" font-size="18" letter-spacing="3" text-anchor="end">TU LECTURA</text>
+  <text x="84" y="94" fill="#f0d7ae" font-family="Georgia,serif" font-size="29" letter-spacing="5">$svg_brand</text>
+  <text x="1116" y="94" fill="#8d99a9" font-family="Arial,sans-serif" font-size="21" letter-spacing="3" text-anchor="end">$svg_header</text>
   <path d="M 100 680 V 310 Q 100 150 260 150 H 940 Q 1100 150 1100 310 V 680 Z" fill="url(#card)" stroke="#ae7b42" stroke-opacity=".8" stroke-width="2"/>
   <path d="M 122 658 V 310 Q 122 172 260 172 H 940 Q 1078 172 1078 310 V 658 Z" fill="url(#glow)" stroke="#c1ced6" stroke-opacity=".2"/>
-  <text x="600" y="238" fill="#cfbe9f" font-family="Georgia,serif" font-size="27" text-anchor="middle">$roman_numeral</text>
-  <text x="600" y="416" fill="#e1a95e" font-family="Georgia,serif" font-size="100" text-anchor="middle">✳</text>
-  <text x="600" y="500" fill="#8d99a9" font-family="Arial,sans-serif" font-size="20" letter-spacing="5" text-anchor="middle">$position</text>
+  <text x="600" y="238" fill="#cfbe9f" font-family="Georgia,serif" font-size="30" text-anchor="middle">$roman_numeral</text>
+  <text x="600" y="416" fill="#e1a95e" font-family="Georgia,serif" font-size="103" text-anchor="middle">✳</text>
+  <text x="600" y="500" fill="#8d99a9" font-family="Arial,sans-serif" font-size="23" letter-spacing="5" text-anchor="middle">$position</text>
   $card_name_text
-  <text x="84" y="770" fill="#9db8c6" font-family="Arial,sans-serif" font-size="19" letter-spacing="3">$position_label</text>
-  <text x="84" y="830" fill="#f0d7ae" font-family="Georgia,serif" font-size="34">Interpretación</text>
+  <text x="84" y="770" fill="#9db8c6" font-family="Arial,sans-serif" font-size="22" letter-spacing="3">$position_label</text>
+  <text x="84" y="830" fill="#f0d7ae" font-family="Georgia,serif" font-size="37">$svg_interpretation</text>
   $interpretation_text
-  <text x="84" y="1098" fill="#cfbe9f" font-family="Arial,sans-serif" font-size="18" letter-spacing="3">PALABRAS CLAVE</text>
+  <text x="84" y="1098" fill="#cfbe9f" font-family="Arial,sans-serif" font-size="21" letter-spacing="3">$svg_keywords</text>
   $keywords_text
-  <text x="84" y="1230" fill="#cfbe9f" font-family="Arial,sans-serif" font-size="18" letter-spacing="3">PARA TENER EN CUENTA</text>
+  <text x="84" y="1230" fill="#cfbe9f" font-family="Arial,sans-serif" font-size="21" letter-spacing="3">$svg_focus</text>
   $category_focus_text
-  <text x="600" y="1510" fill="#7e8d98" font-family="Georgia,serif" font-size="20" font-style="italic" text-anchor="middle">Las cartas muestran tendencias; tú moldeas tu camino.</text>
+  <text x="600" y="1510" fill="#7e8d98" font-family="Georgia,serif" font-size="23" font-style="italic" text-anchor="middle">$svg_footer</text>
 </svg>"""
 )
 
@@ -93,24 +96,37 @@ def _svg_text(
     )
 
 
-def build_card_image(card: ReadingCard, index: int, category: CategoryKey) -> str:
+def build_card_image(
+    card: ReadingCard,
+    index: int,
+    category: CategoryKey,
+    spread_position_label: str,
+) -> str:
     card_content = CARDS[card.name]
-    position_label = POSITION_LABELS[card.position]
     category_focus = CATEGORIES[category].focus
     card_name = escape(card.name)
     return _CARD_IMAGE_TEMPLATE.substitute(
-        title=f"{escape(card.position)}: {card_name} — Fire glass",
+        title=(
+            f"{escape(card.position)}: {card_name}"
+            f"{escape(READING_COPY['svg_title_suffix'])}"
+        ),
+        svg_brand=escape(READING_COPY["svg_brand"]),
+        svg_header=escape(READING_COPY["svg_header"]),
         roman_numeral=ROMAN_NUMERALS[index],
         position=escape(card.position.upper()),
-        card_name_text=_svg_text(card.name, 600, 570, 26, 42, 50, "#f0d7ae", text_anchor="middle"),
-        position_label=escape(position_label.upper()),
+        svg_interpretation=escape(READING_COPY["svg_interpretation"]),
+        card_name_text=_svg_text(card.name, 600, 570, 26, 45, 50, "#f0d7ae", text_anchor="middle"),
+        position_label=escape(spread_position_label.upper()),
+        svg_keywords=escape(READING_COPY["svg_keywords"]),
+        svg_focus=escape(READING_COPY["svg_focus"]),
+        svg_footer=escape(READING_COPY["svg_footer"]),
         interpretation_text=_svg_text(
-            card_content.interpretation, 84, 894, 62, 27, 40, "#c4cbd0"
+            card_content.interpretation, 84, 894, 62, 30, 40, "#c4cbd0"
         ),
         keywords_text=_svg_text(
-            " · ".join(card_content.keywords), 84, 1140, 62, 23, 34, "#d5bd98"
+            " · ".join(card_content.keywords), 84, 1140, 62, 26, 34, "#d5bd98"
         ),
-        category_focus_text=_svg_text(category_focus, 84, 1274, 62, 24, 38, "#d3b98e"),
+        category_focus_text=_svg_text(category_focus, 84, 1274, 62, 27, 38, "#d3b98e"),
     )
 
 
@@ -119,23 +135,26 @@ async def draw_reading(
     reading: ReadingRequest,
     _user: Annotated[dict[str, str], Depends(require_user)],
 ):
-    cards = secrets.SystemRandom().sample(MAJOR_ARCANA, k=3)
+    spread = get_spread(reading.spread)
+    cards = secrets.SystemRandom().sample(MAJOR_ARCANA, k=len(spread.positions))
     category = CATEGORIES[reading.category]
     return JSONResponse(
         {
             FIELD_CATEGORY: reading.category.value,
             FIELD_CATEGORY_LABEL: category.label,
             FIELD_CATEGORY_FOCUS: category.focus,
+            FIELD_SPREAD: spread.key.value,
+            FIELD_SPREAD_LABEL: spread.label,
             FIELD_QUESTION: reading.question.strip(),
             FIELD_CARDS: [
                 {
                     FIELD_POSITION: position,
-                    FIELD_POSITION_LABEL: POSITION_LABELS[position],
+                    FIELD_POSITION_LABEL: spread.position_labels[position],
                     FIELD_NAME: card,
                     FIELD_KEYWORDS: CARDS[card].keywords,
                     FIELD_INTERPRETATION: CARDS[card].interpretation,
                 }
-                for position, card in zip(POSITIONS, cards, strict=True)
+                for position, card in zip(spread.positions, cards, strict=True)
             ]
         }
     )
@@ -147,15 +166,25 @@ async def download_reading_images(
     _user: Annotated[dict[str, str], Depends(require_user)],
 ):
     archive = BytesIO()
+    spread = get_spread(reading.spread)
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
         for index, card in enumerate(reading.cards):
             position_slug = card.position.lower().replace(" ", "-")
             zip_file.writestr(
                 f"carta-{index + 1}-{position_slug}.svg",
-                build_card_image(card, index, reading.category),
+                build_card_image(
+                    card,
+                    index,
+                    reading.category,
+                    spread.position_labels[card.position],
+                ),
             )
     return Response(
         content=archive.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="lectura-fire-glass.zip"'},
+        headers={
+            "Content-Disposition": READING_COPY["download_content_disposition"].format(
+                filename=READING_COPY["download_filename"]
+            )
+        },
     )

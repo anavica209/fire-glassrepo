@@ -21,11 +21,9 @@
         <thead>
           <tr>
             <th scope="col">Usuario</th>
-            <th scope="col">Paso 1 <span>Bienvenida</span></th>
-            <th scope="col">Paso 2 <span>Enfoque</span></th>
-            <th scope="col">Paso 3 <span>El encuentro</span></th>
-            <th scope="col">Paso 4 <span>Tu lectura</span></th>
-            <th scope="col">Paso 5 <span>Integrar</span></th>
+            {% for label in section_labels %}
+            <th scope="col">Paso {{ loop.index }} <span>{{ label }}</span></th>
+            {% endfor %}
           </tr>
         </thead>
         <tbody>

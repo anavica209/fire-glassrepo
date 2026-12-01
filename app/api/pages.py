@@ -2,8 +2,17 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.core.constants import ADMIN_ROLE, API_FIELDS, CATEGORY_IDS, DEFAULT_CATEGORY
+from app.core.constants import (
+    ADMIN_ROLE,
+    API_FIELDS,
+    CATEGORY_DESCRIPTIONS,
+    CATEGORY_IDS,
+    CATEGORY_TEXT,
+    DEFAULT_CATEGORY,
+    READING_COPY,
+)
 from app.domain.core import signed_in_user, templates
+from app.domain.spreads import get_spread_options
 
 router = APIRouter()
 
@@ -21,6 +30,10 @@ async def home(request: Request):
             "admin_role": ADMIN_ROLE,
             "api_fields": API_FIELDS,
             "category_ids": CATEGORY_IDS,
+            "category_descriptions": CATEGORY_DESCRIPTIONS,
+            "category_text": CATEGORY_TEXT,
             "default_category": DEFAULT_CATEGORY,
+            "reading_copy": READING_COPY,
+            "spreads": get_spread_options(),
         },
     )
