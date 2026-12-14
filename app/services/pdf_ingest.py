@@ -8,9 +8,11 @@ from pypdf import PdfReader
 from app.core.config import PROJECT_ROOT
 
 PDF_PATH = PROJECT_ROOT / "data" / "raw" / "guia_completa_tarot-v2.pdf"
-CHUNK_SIZE = 1000
-CHUNK_OVERLAP = 120
+CHUNK_SIZE = 300
+CHUNK_OVERLAP = 60
 MAX_PASSAGES = 3
+MIN_PASSAGE_MATCH_RATIO = 0.5
+MIN_PASSAGE_MATCHES = 2
 STOP_WORDS = {
     "como",
     "con",
@@ -88,9 +90,22 @@ def find_relevant_passages(query: str) -> str:
             ranked_passages.append((len(overlap), index, passage))
 
     ranked_passages.sort(key=lambda result: (-result[0], result[1]))
-    return "\n\n".join(
-        passage for _, _, passage in ranked_passages[:MAX_PASSAGES]
+    has_top_tie = (
+        len(ranked_passages) > 1
+        and ranked_passages[0][0] == ranked_passages[1][0]
     )
+    max_passages = 2 if has_top_tie else MAX_PASSAGES
+    selected_passages = []
+    for rank, (matched_terms, _, passage) in enumerate(
+        ranked_passages[:max_passages]
+    ):
+        if rank > 0 and not (has_top_tie and rank == 1) and (
+            matched_terms < MIN_PASSAGE_MATCHES
+            or matched_terms / len(query_terms) < MIN_PASSAGE_MATCH_RATIO
+        ):
+            continue
+        selected_passages.append(passage)
+    return "\n\n".join(selected_passages)
 
 
 def estimate_passage_precision(

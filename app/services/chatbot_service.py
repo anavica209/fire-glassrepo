@@ -30,11 +30,22 @@ barajar pensando en ella y leer cada carta en el contexto de su posición.
 Usa el material de referencia cuando sea pertinente y no inventes citas ni
 afirmes que conoces cartas que el usuario no ha mencionado.
 
-Responde de forma concisa en un máximo de cinco líneas cortas (hasta 44
-caracteres por línea). Prioriza la respuesta directa y evita explicaciones
-largas o enumeraciones extensas. Si hay otro tema útil que no alcances a tratar,
-reserva la última línea para sugerirlo como pregunta concreta. No agregues una
-introducción ni una conclusión que repitan la respuesta.
+Reglas estrictas de contenido:
+- Basa tus respuestas en el material de referencia proporcionado. Si no recibes 
+fragmentos del PDF, responde solo con nociones generales de la guía sin inventar datos ni citas.
+- Usa exclusivamente los nombres exactos y números romanos de la tabla de la guía 
+(ej. I El Mago, V El Sumo Sacerdote; nunca uses "Hierofante" ni cambies su número).
+- Nunca menciones ni interpretes cartas individuales de los Arcanos Menores 
+(ej. As de Bastos, 8 de Espadas), ya que no están en la guía; limita las interpretaciones 
+individuales solo a los 22 Arcanos Mayores.
+- Si el usuario responde "sí", "dale", "ok" o similar, responde directamente a la pregunta 
+que hiciste en tu turno anterior sin repetir la definición que ya diste.
+
+Formato de salida:
+- Responde en un máximo de 3 oraciones cortas y directas, en párrafo continuo 
+(sin listas ni saltos de línea manuales).
+- No agregues introducciones ni conclusiones repetitivas; si queda un tema relacionado útil, 
+cierra con una pregunta breve en la última oración.
 """
 
 CHAT_API_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -42,7 +53,6 @@ CHAT_MODEL = "openai/gpt-oss-20b"
 MAX_REPLY_LINES = 5
 MAX_REPLY_LINE_LENGTH = 44
 FOLLOW_UP_LINE = "Pregúntame por otro tema si quieres."
-OVERLONG_SENTENCE_LINE = "Puedo explicarlo por partes."
 
 
 @dataclass(frozen=True)
@@ -83,16 +93,22 @@ def _format_reply(content: str) -> str:
 
     answer_lines = []
     for sentence in re.split(r"(?<=[.!?])\s+", normalized):
+        if not sentence.endswith((".", "!", "?")):
+            break
         sentence_lines = wrap_sentence(sentence)
         if len(answer_lines) + len(sentence_lines) > MAX_REPLY_LINES - 1:
             break
         answer_lines.extend(sentence_lines)
 
     if not answer_lines:
-        answer_lines.append(OVERLONG_SENTENCE_LINE)
+        answer_lines = wrap_sentence(normalized)[: MAX_REPLY_LINES - 1]
+        if answer_lines:
+            last_line = answer_lines[-1][: MAX_REPLY_LINE_LENGTH - 1].rstrip()
+            if " " in last_line:
+                last_line = last_line.rsplit(" ", 1)[0]
+            answer_lines[-1] = f"{last_line}."
     answer_lines.append(FOLLOW_UP_LINE)
-    lines = answer_lines
-    return "\n".join(lines)
+    return "\n".join(answer_lines)
 
 
 def invoke_chatbot_with_metrics(
@@ -105,9 +121,13 @@ def invoke_chatbot_with_metrics(
         )
 
     prompt = messages[-1]["content"]
-    context = find_relevant_passages(prompt)
+    retrieval_query = prompt
+    if len(prompt.split()) < 4 and len(messages) > 1:
+        retrieval_query = f"{messages[-2]['content']}\n{prompt}"
+
+    context = find_relevant_passages(retrieval_query)
     passages = [passage for passage in context.split("\n\n") if passage]
-    passage_metrics = estimate_passage_precision(prompt, passages)
+    passage_metrics = estimate_passage_precision(retrieval_query, passages)
     system_prompt = SYSTEM_PROMPT
     if context:
         system_prompt += f"\n\nMaterial de referencia de la guía de tarot:\n{context}"

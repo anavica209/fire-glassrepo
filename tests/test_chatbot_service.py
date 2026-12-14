@@ -166,6 +166,45 @@ def test_context_precision_is_not_available_without_retrieved_passages(monkeypat
     assert completion.output_tokens is None
 
 
+@pytest.mark.parametrize(
+    ("prompt", "expected_query"),
+    [
+        ("¿Y el pasado?", "La carta señala patrones\n¿Y el pasado?"),
+        ("¿Y qué significa pasado?", "¿Y qué significa pasado?"),
+    ],
+)
+def test_short_question_uses_previous_message_for_pdf_search(
+    monkeypatch, prompt, expected_query
+):
+    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
+    searched_queries = []
+
+    def fake_find_relevant_passages(query):
+        searched_queries.append(query)
+        return ""
+
+    def fake_post(url, *, headers, json, timeout):
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Respuesta breve."}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(
+        chatbot_service, "find_relevant_passages", fake_find_relevant_passages
+    )
+    monkeypatch.setattr(chatbot_service.httpx, "post", fake_post)
+    messages = [
+        {"role": "assistant", "content": "La carta señala patrones"},
+        {"role": "user", "content": prompt},
+    ]
+
+    completion = invoke_chatbot_with_metrics(messages)
+
+    assert searched_queries == [expected_query]
+    assert completion.prompt == prompt
+
+
 def test_chat_provider_error_logs_diagnostic_without_api_key(monkeypatch, caplog):
     api_key = "test-key-not-for-logging"
     monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", api_key)
@@ -233,9 +272,10 @@ def test_chat_reply_is_limited_to_five_short_lines():
     reply = _format_reply(" ".join(["tarot"] * 100))
     lines = reply.splitlines()
 
-    assert len(lines) == 2
+    assert len(lines) == 5
     assert all(len(line) <= 44 for line in lines)
-    assert lines[0] == "Puedo explicarlo por partes."
+    assert lines[0].startswith("tarot")
+    assert lines[-2].endswith(".")
     assert lines[-1] == "Pregúntame por otro tema si quieres."
 
 
