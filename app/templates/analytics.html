@@ -13,8 +13,18 @@
 
   <section class="analytics-content" aria-labelledby="analytics-title">
     <span class="eyebrow"><span class="status-dot"></span> PANEL DE ADMINISTRACIÓN</span>
+    {% if active_tab == "chatbot" %}
+    <h1 id="analytics-title">Métricas del <em>chatbot.</em></h1>
+    <p class="analytics-description">Consultas, respuestas, recuperación de contexto y consumo de tokens por turno.</p>
+    {% else %}
     <h1 id="analytics-title">Tiempo por <em>paso.</em></h1>
     <p class="analytics-description">Duración acumulada que cada usuario pasa en cada paso del flujo de lectura. El seguimiento se pausa al cambiar de pestaña o salir.</p>
+    {% endif %}
+    <nav class="analytics-tabs" aria-label="Secciones de analítica">
+      <a href="/analytics" {% if active_tab == "reading" %}aria-current="page"{% endif %}>Tiempo por paso</a>
+      <a href="/analytics/chatbot" {% if active_tab == "chatbot" %}aria-current="page"{% endif %}>Chatbot</a>
+    </nav>
+    {% if active_tab == "reading" %}
     {% if rows %}
     <div class="analytics-table-wrap">
       <table class="analytics-table">
@@ -49,6 +59,85 @@
     </div>
     {% endif %}
     <p class="analytics-note">Los tiempos se guardan en este servidor. Los nombres se muestran para que el administrador pueda distinguir a los usuarios.</p>
+    {% else %}
+    <div class="chatbot-metric-cards">
+      <article class="chatbot-metric-card">
+        <span>Turnos registrados</span>
+        <strong>{{ chatbot_summary.turn_count }}</strong>
+      </article>
+      <article class="chatbot-metric-card">
+        <span>Acierto de contexto</span>
+        <strong>{% if chatbot_summary.context_rate is not none %}{{ "%.1f"|format(chatbot_summary.context_rate * 100) }}%{% else %}—{% endif %}</strong>
+        <small>Turnos con al menos un fragmento recuperado</small>
+      </article>
+      <article class="chatbot-metric-card">
+        <span>Precisión léxica estimada</span>
+        <strong>{% if chatbot_summary.context_precision is not none %}{{ "%.1f"|format(chatbot_summary.context_precision * 100) }}%{% else %}—{% endif %}</strong>
+        <small>Promedio de coincidencia de términos por fragmento</small>
+      </article>
+      <article class="chatbot-metric-card">
+        <span>Tokens de entrada</span>
+        <strong>{{ chatbot_summary.input_tokens if chatbot_summary.input_tokens is not none else "—" }}</strong>
+        <small>Historial, instrucciones y contexto enviados</small>
+      </article>
+      <article class="chatbot-metric-card">
+        <span>Tokens de salida</span>
+        <strong>{{ chatbot_summary.output_tokens if chatbot_summary.output_tokens is not none else "—" }}</strong>
+        <small>Respuestas generadas</small>
+      </article>
+    </div>
+    {% if chatbot_rows %}
+    <div class="analytics-table-wrap">
+      <table class="analytics-table chatbot-analytics-table">
+        <thead>
+          <tr>
+            <th scope="col">Fecha</th>
+            <th scope="col">Prompt del usuario</th>
+            <th scope="col">Respuesta</th>
+            <th scope="col">Contexto</th>
+            <th scope="col">Precisión por fragmento</th>
+            <th scope="col">Tokens entrada / salida</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in chatbot_rows %}
+          <tr>
+            <td>{{ row.recorded_at_formatted }}</td>
+            <td><details><summary>Ver prompt</summary><p>{{ row.prompt }}</p></details></td>
+            <td><details><summary>Ver respuesta</summary><p>{{ row.answer }}</p></details></td>
+            <td>
+              {% if row.context_found %}
+              <strong>Sí · {{ row.context_passage_count }} fragmentos</strong>
+              {% else %}
+              <strong>Sin contexto</strong>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.context_passage_metrics %}
+              <ul class="chatbot-passage-metrics">
+                {% for match in row.context_passage_metrics %}
+                <li>Fragmento {{ match.passage_number }}: {{ "%.1f"|format(match.precision_estimate * 100) }}% ({{ match.matched_terms }}/{{ match.query_terms }} términos)</li>
+                {% endfor %}
+              </ul>
+              {% else %}
+              —
+              {% endif %}
+            </td>
+            <td>{{ row.input_tokens if row.input_tokens is not none else "—" }} / {{ row.output_tokens if row.output_tokens is not none else "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="analytics-empty">
+      <span aria-hidden="true">✳</span>
+      <p>Aún no hay turnos del chatbot registrados.</p>
+      <small>Las métricas aparecerán cuando alguien use la guía de tarot.</small>
+    </div>
+    {% endif %}
+    <p class="analytics-note">La “precisión léxica” es una estimación: términos de la pregunta presentes en cada fragmento, no una evaluación humana de relevancia. Los tokens son los reportados por Groq; los totales incluyen turnos donde el proveedor devolvió uso de tokens.</p>
+    {% endif %}
   </section>
   <footer class="app-footer"><span>FIRE GLASS</span><span>LA INTUICIÓN ES UNA FORMA DE LUZ</span><span>✳</span></footer>
 </main>

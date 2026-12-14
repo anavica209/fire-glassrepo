@@ -23,7 +23,7 @@ from app.core.constants import (
     READING_FLOW_SECTION_COUNT,
     READING_FLOW_SECTION_LABELS,
 )
-from app.core.database import engine, section_time_events
+from app.core.database import chatbot_turn_events, engine, section_time_events
 from app.domain.core import (
     SectionTrackingRequest,
     require_admin_session,
@@ -68,6 +68,39 @@ async def _load_analytics_records():
         return result.mappings().all()
 
 
+async def _load_chatbot_analytics_records():
+    turn_count = func.count(chatbot_turn_events.c.id)
+    context_turn_count = func.sum(
+        case((chatbot_turn_events.c.context_found.is_(True), 1), else_=0)
+    )
+    summary_statement = select(
+        turn_count.label("turn_count"),
+        context_turn_count.label("context_turn_count"),
+        func.avg(chatbot_turn_events.c.context_precision).label("context_precision"),
+        func.sum(chatbot_turn_events.c.input_tokens).label("input_tokens"),
+        func.sum(chatbot_turn_events.c.output_tokens).label("output_tokens"),
+    )
+    records_statement = (
+        select(
+            chatbot_turn_events.c.recorded_at,
+            chatbot_turn_events.c.prompt,
+            chatbot_turn_events.c.answer,
+            chatbot_turn_events.c.context_found,
+            chatbot_turn_events.c.context_passage_count,
+            chatbot_turn_events.c.context_precision,
+            chatbot_turn_events.c.context_passage_metrics,
+            chatbot_turn_events.c.input_tokens,
+            chatbot_turn_events.c.output_tokens,
+        )
+        .order_by(chatbot_turn_events.c.recorded_at.desc())
+        .limit(200)
+    )
+    async with engine.connect() as connection:
+        summary_result = await connection.execute(summary_statement)
+        records_result = await connection.execute(records_statement)
+        return summary_result.mappings().one(), records_result.mappings().all()
+
+
 @router.get("/analytics", response_class=HTMLResponse)
 async def analytics_page(
     request: Request,
@@ -107,6 +140,46 @@ async def analytics_page(
             FIELD_ROWS: rows,
             FIELD_ADMIN: _admin,
             "section_labels": READING_FLOW_SECTION_LABELS,
+            "active_tab": "reading",
+        },
+    )
+
+
+@router.get("/analytics/chatbot", response_class=HTMLResponse)
+async def chatbot_analytics_page(
+    request: Request,
+    _admin: Annotated[dict[str, str], Depends(require_admin_session)],
+):
+    summary, records = await _load_chatbot_analytics_records()
+    turn_count = summary["turn_count"] or 0
+    context_turn_count = summary["context_turn_count"] or 0
+    rows = []
+    for record in records:
+        rows.append(
+            {
+                **record,
+                "recorded_at_formatted": record["recorded_at"].strftime(
+                    "%Y-%m-%d %H:%M"
+                ),
+            }
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="analytics.html",
+        context={
+            FIELD_ADMIN: _admin,
+            "active_tab": "chatbot",
+            "chatbot_summary": {
+                "turn_count": turn_count,
+                "context_turn_count": context_turn_count,
+                "context_rate": (
+                    context_turn_count / turn_count if turn_count else None
+                ),
+                "context_precision": summary["context_precision"],
+                "input_tokens": summary["input_tokens"],
+                "output_tokens": summary["output_tokens"],
+            },
+            "chatbot_rows": rows,
         },
     )
 

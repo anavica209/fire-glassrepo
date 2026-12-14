@@ -1,4 +1,5 @@
 import logging
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -15,7 +16,12 @@ from app.core.constants import (
 )
 from app.main import app
 from app.services import chatbot_service
-from app.services.chatbot_service import _format_reply, invoke_chatbot
+from app.services.chatbot_service import (
+    ChatbotCompletion,
+    _format_reply,
+    invoke_chatbot,
+    invoke_chatbot_with_metrics,
+)
 
 
 @pytest.fixture
@@ -50,13 +56,30 @@ def test_chat_requires_authentication(client):
 
 
 def test_chat_returns_reply_for_authenticated_user(client, auth_headers, monkeypatch):
-    received_messages = []
+    completion = ChatbotCompletion(
+        prompt="¿Y el pasado?",
+        reply="El pasado señala experiencias que influyen en el presente.",
+        context_found=True,
+        context_passage_count=1,
+        context_precision=0.5,
+        context_passage_metrics=[
+            {
+                "passage_number": 1,
+                "matched_terms": 1,
+                "query_terms": 2,
+                "precision_estimate": 0.5,
+            }
+        ],
+        input_tokens=200,
+        output_tokens=20,
+    )
 
-    def fake_invoke_chatbot(messages):
-        received_messages.extend(messages)
-        return "El pasado señala experiencias que influyen en el presente."
+    def invoke_mock(_messages):
+        return completion
 
-    monkeypatch.setattr("app.api.chat.invoke_chatbot", fake_invoke_chatbot)
+    store_mock = AsyncMock()
+    monkeypatch.setattr("app.api.chat.invoke_chatbot_with_metrics", invoke_mock)
+    monkeypatch.setattr("app.api.chat._store_chatbot_turn", store_mock)
     response = client.post(
         "/api/chat",
         headers=auth_headers,
@@ -73,7 +96,74 @@ def test_chat_returns_reply_for_authenticated_user(client, auth_headers, monkeyp
     assert response.json() == {
         "reply": "El pasado señala experiencias que influyen en el presente."
     }
-    assert received_messages[-1] == {"role": "user", "content": "¿Y el pasado?"}
+    store_mock.assert_awaited_once_with(completion)
+
+
+def test_chat_completion_records_context_precision_and_provider_token_usage(
+    monkeypatch,
+):
+    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
+    monkeypatch.setattr(
+        chatbot_service,
+        "find_relevant_passages",
+        lambda _query: "[Página 1] El pasado influye en el presente.",
+    )
+
+    def fake_post(url, *, headers, json, timeout):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "El pasado da contexto."}}],
+                "usage": {"prompt_tokens": 210, "completion_tokens": 34},
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(chatbot_service.httpx, "post", fake_post)
+    completion = invoke_chatbot_with_metrics(
+        [{"role": "user", "content": "pasado presente"}]
+    )
+
+    assert completion.prompt == "pasado presente"
+    assert completion.reply == "El pasado da contexto."
+    assert completion.context_found is True
+    assert completion.context_passage_count == 1
+    assert completion.context_precision == 1
+    assert completion.context_passage_metrics == [
+        {
+            "passage_number": 1,
+            "matched_terms": 2,
+            "query_terms": 2,
+            "precision_estimate": 1,
+        }
+    ]
+    assert completion.input_tokens == 210
+    assert completion.output_tokens == 34
+
+
+def test_context_precision_is_not_available_without_retrieved_passages(monkeypatch):
+    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
+    monkeypatch.setattr(chatbot_service, "find_relevant_passages", lambda _query: "")
+    monkeypatch.setattr(
+        chatbot_service.httpx,
+        "post",
+        lambda url, **_kwargs: httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Respuesta sin contexto."}}]},
+            request=httpx.Request("POST", url),
+        ),
+    )
+
+    completion = invoke_chatbot_with_metrics(
+        [{"role": "user", "content": "¿Qué significa?"}]
+    )
+
+    assert completion.context_found is False
+    assert completion.context_passage_count == 0
+    assert completion.context_precision is None
+    assert completion.context_passage_metrics == []
+    assert completion.input_tokens is None
+    assert completion.output_tokens is None
 
 
 def test_chat_provider_error_logs_diagnostic_without_api_key(monkeypatch, caplog):

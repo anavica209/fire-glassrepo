@@ -1303,3 +1303,22 @@ a { color: inherit; text-decoration: none; }
 .analytics-empty p { margin: 12px 0 5px; color: #d8dee2; font: calc(17px + 3px) "Playfair Display", Georgia, serif; }
 .analytics-empty small, .analytics-note { color: #778591; font-size: calc(9px + 3px); line-height: 1.7; }
 .analytics-note { margin-top: 18px; }
+.analytics-tabs { display: flex; gap: 8px; margin: 0 0 24px; border-bottom: 1px solid var(--line); }
+.analytics-tabs a { margin-bottom: -1px; border-bottom: 2px solid transparent; padding: 10px 14px; color: #9ba8b3; font-size: calc(10px + 3px); transition: color .2s, border-color .2s; }
+.analytics-tabs a:hover, .analytics-tabs a[aria-current="page"] { border-color: var(--amber-bright); color: var(--amber-bright); }
+.chatbot-metric-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.chatbot-metric-card { display: flex; min-height: 120px; flex-direction: column; gap: 8px; border: 1px solid rgba(192,206,220,.13); border-radius: 5px; padding: 17px; background: rgba(255,255,255,.018); }
+.chatbot-metric-card span { color: #9ba8b3; font-size: calc(9px + 3px); }
+.chatbot-metric-card strong { color: var(--amber-bright); font-size: calc(23px + 3px); font-weight: 500; }
+.chatbot-metric-card small { color: #778591; font-size: calc(8px + 3px); line-height: 1.5; }
+.chatbot-analytics-table { min-width: 1120px; }
+.chatbot-analytics-table td { max-width: 240px; color: #c4cdd4; font-size: calc(9px + 3px); line-height: 1.6; }
+.chatbot-analytics-table details summary { color: #e3c492; cursor: pointer; }
+.chatbot-analytics-table details p { max-width: 300px; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chatbot-passage-metrics { margin: 0; padding-left: 18px; }
+.chatbot-passage-metrics li + li { margin-top: 5px; }
+@media (max-width: 520px) {
+  .analytics-tabs a { padding: 9px 10px; font-size: calc(9px + 3px); }
+  .chatbot-metric-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chatbot-metric-card { min-height: 110px; padding: 13px; }
+}

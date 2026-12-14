@@ -91,3 +91,24 @@ def find_relevant_passages(query: str) -> str:
     return "\n\n".join(
         passage for _, _, passage in ranked_passages[:MAX_PASSAGES]
     )
+
+
+def estimate_passage_precision(
+    query: str, passages: list[str]
+) -> list[dict[str, int | float]]:
+    query_terms = _search_terms(query)
+    if not query_terms:
+        return []
+
+    metrics = []
+    for passage_number, passage in enumerate(passages, start=1):
+        matched_terms = len(query_terms & _search_terms(passage))
+        metrics.append(
+            {
+                "passage_number": passage_number,
+                "matched_terms": matched_terms,
+                "query_terms": len(query_terms),
+                "precision_estimate": matched_terms / len(query_terms),
+            }
+        )
+    return metrics

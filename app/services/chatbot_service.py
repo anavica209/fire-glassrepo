@@ -1,12 +1,17 @@
+from dataclasses import dataclass
 import logging
 import re
+from statistics import mean
 import textwrap
 from typing import Any
 
 import httpx
 
 from app.core.config import GROQ_API_KEY
-from app.services.pdf_ingest import find_relevant_passages
+from app.services.pdf_ingest import (
+    estimate_passage_precision,
+    find_relevant_passages,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +45,27 @@ FOLLOW_UP_LINE = "Pregúntame por otro tema si quieres."
 OVERLONG_SENTENCE_LINE = "Puedo explicarlo por partes."
 
 
+@dataclass(frozen=True)
+class ChatbotCompletion:
+    prompt: str
+    reply: str
+    context_found: bool
+    context_passage_count: int
+    context_precision: float | None
+    context_passage_metrics: list[dict[str, int | float]]
+    input_tokens: int | None
+    output_tokens: int | None
+
+
+def _reported_token_count(usage: Any, field: str) -> int | None:
+    if not isinstance(usage, dict):
+        return None
+    value = usage.get(field)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
 def _format_reply(content: str) -> str:
     normalized = " ".join(content.split())
 
@@ -69,14 +95,19 @@ def _format_reply(content: str) -> str:
     return "\n".join(lines)
 
 
-def invoke_chatbot(messages: list[dict[str, str]]) -> str:
+def invoke_chatbot_with_metrics(
+    messages: list[dict[str, str]],
+) -> ChatbotCompletion:
     api_key = GROQ_API_KEY
     if not api_key:
         raise RuntimeError(
             "El chat todavía no está configurado. Añade GROQ_API_KEY al archivo .env."
         )
 
-    context = find_relevant_passages(messages[-1]["content"])
+    prompt = messages[-1]["content"]
+    context = find_relevant_passages(prompt)
+    passages = [passage for passage in context.split("\n\n") if passage]
+    passage_metrics = estimate_passage_precision(prompt, passages)
     system_prompt = SYSTEM_PROMPT
     if context:
         system_prompt += f"\n\nMaterial de referencia de la guía de tarot:\n{context}"
@@ -166,4 +197,23 @@ def invoke_chatbot(messages: list[dict[str, str]]) -> str:
             "Groq no generó texto para esta respuesta. Inténtalo de nuevo."
         )
 
-    return _format_reply(content.strip())
+    context_precision = (
+        mean(metric["precision_estimate"] for metric in passage_metrics)
+        if passage_metrics
+        else None
+    )
+    usage = result.get("usage") if isinstance(result, dict) else None
+    return ChatbotCompletion(
+        prompt=prompt,
+        reply=_format_reply(content.strip()),
+        context_found=bool(passages),
+        context_passage_count=len(passages),
+        context_precision=context_precision,
+        context_passage_metrics=passage_metrics,
+        input_tokens=_reported_token_count(usage, "prompt_tokens"),
+        output_tokens=_reported_token_count(usage, "completion_tokens"),
+    )
+
+
+def invoke_chatbot(messages: list[dict[str, str]]) -> str:
+    return invoke_chatbot_with_metrics(messages).reply

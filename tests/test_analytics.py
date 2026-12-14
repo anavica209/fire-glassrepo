@@ -4,6 +4,7 @@
 
 import asyncio
 import re
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -60,6 +61,53 @@ def mock_analytics_records(monkeypatch, records):
     records_mock = AsyncMock(return_value=records)
     monkeypatch.setattr(analytics, "_load_analytics_records", records_mock)
     return records_mock
+
+
+def test_chatbot_analytics_tab_shows_turn_metrics_and_logs(client, monkeypatch):
+    records_mock = AsyncMock(
+        return_value=(
+            {
+                "turn_count": 1,
+                "context_turn_count": 1,
+                "context_precision": 0.75,
+                "input_tokens": 320,
+                "output_tokens": 42,
+            },
+            [
+                {
+                    "recorded_at": datetime(2026, 12, 14, 12, 30, tzinfo=timezone.utc),
+                    "prompt": "¿Qué representa el pasado?",
+                    "answer": "El pasado señala experiencias previas.",
+                    "context_found": True,
+                    "context_passage_count": 1,
+                    "context_precision": 0.75,
+                    "context_passage_metrics": [
+                        {
+                            "passage_number": 1,
+                            "matched_terms": 3,
+                            "query_terms": 4,
+                            "precision_estimate": 0.75,
+                        }
+                    ],
+                    "input_tokens": 320,
+                    "output_tokens": 42,
+                }
+            ],
+        )
+    )
+    monkeypatch.setattr(analytics, "_load_chatbot_analytics_records", records_mock)
+    sign_in_as_admin(client)
+
+    response = client.get("/analytics/chatbot")
+
+    assert response.status_code == 200
+    assert "Métricas del <em>chatbot.</em>" in response.text
+    assert "¿Qué representa el pasado?" in response.text
+    assert "El pasado señala experiencias previas." in response.text
+    assert "75.0%" in response.text
+    assert "320 / 42" in response.text
+    assert 'href="/analytics/chatbot" aria-current="page"' in response.text
+    records_mock.assert_awaited_once_with()
 
 
 def test_section_tracking_requires_a_signed_in_user(client):
@@ -260,5 +308,11 @@ def test_analytics_page_does_not_track_time_for_the_admin_page(client, monkeypat
 def test_analytics_page_requires_a_signed_in_user(client):
     "Only access analytics if logged in"
     response = client.get("/analytics")
+
+    assert response.status_code == 401
+
+
+def test_chatbot_analytics_page_requires_a_signed_in_user(client):
+    response = client.get("/analytics/chatbot")
 
     assert response.status_code == 401
