@@ -1,3 +1,5 @@
+import string
+
 from app.services import pdf_ingest
 
 
@@ -38,12 +40,22 @@ def test_top_score_tie_includes_only_the_top_two_even_with_weak_matches(
     assert context.split("\n\n") == ["Luna", "Torre"]
 
 
-def test_pdf_passages_are_split_into_500_character_chunks(monkeypatch):
-    monkeypatch.setattr(pdf_ingest, "load_pdf_documents", lambda: ["x" * 1100])
+def test_pdf_passages_respect_configured_chunk_size_and_overlap(monkeypatch):
+    alphabet = string.ascii_lowercase
+    document = "".join(
+        alphabet[index % len(alphabet)]
+        for index in range(pdf_ingest.CHUNK_SIZE + 1)
+    )
+    monkeypatch.setattr(pdf_ingest, "load_pdf_documents", lambda: [document])
     pdf_ingest._load_passages.cache_clear()
     try:
         passages = pdf_ingest._load_passages()
     finally:
         pdf_ingest._load_passages.cache_clear()
 
-    assert [len(passage) for passage in passages] == [500, 500, 220]
+    assert len(passages) == 2
+    assert len(passages[0]) == pdf_ingest.CHUNK_SIZE
+    assert len(passages[1]) == pdf_ingest.CHUNK_OVERLAP + 1
+    assert passages[0][-pdf_ingest.CHUNK_OVERLAP :] == passages[1][
+        : pdf_ingest.CHUNK_OVERLAP
+    ]
