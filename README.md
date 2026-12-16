@@ -64,6 +64,33 @@ Install the development dependencies and run the test suite:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
+### External tarot RAG evaluation
+
+Run the golden-dataset evaluation on demand from the project root. It calls the
+chatbot service directly with one user message per case; it does not call
+`/api/chat` or write chatbot turns to production Analytics.
+
+```powershell
+.\.venv\Scripts\python.exe tests\evaluate_rag.py --tag "v2_prompt"
+```
+
+To include the optional Groq-based fidelity and relevance scores, set
+`GROQ_API_KEY` in `.env` and add `--judge`:
+
+```powershell
+.\.venv\Scripts\python.exe tests\evaluate_rag.py --tag "v2_prompt" --judge
+```
+
+The evaluator uses `tests/data/golden_dataset_tarot_30.csv` when present and
+otherwise uses the existing `data/golden_dataset_tarot_30.csv`. Use `--dataset`
+to provide a different CSV. Each run writes per-question JSONL results and
+appends a summary to `tests/logs/eval_history.csv`; these local logs are ignored
+by Git. Chatbot and judge requests are spaced by 6.2 seconds by default to stay
+within common Groq RPM limits; HTTP 429 responses are retried up to three times
+with increasing delays. The summary table includes the judge model, non-empty
+answers over total prompts, estimated lexical precision, and context hit rate.
+Adjust request spacing with `--request-interval`.
+
 ## Documentation
 
 Swagger UI: http://localhost:8000/docs
