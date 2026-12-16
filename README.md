@@ -71,14 +71,14 @@ chatbot service directly with one user message per case; it does not call
 `/api/chat` or write chatbot turns to production Analytics.
 
 ```powershell
-.\.venv\Scripts\python.exe tests\evaluate_rag.py --tag "v2_prompt"
+.\.venv\Scripts\python.exe tests\rag_evaluation\processing\evaluate_rag.py --tag "v2_prompt"
 ```
 
 To include the optional Groq-based fidelity and relevance scores, set
 `GROQ_API_KEY` in `.env` and add `--judge`:
 
 ```powershell
-.\.venv\Scripts\python.exe tests\evaluate_rag.py --tag "v2_prompt" --judge
+.\.venv\Scripts\python.exe tests\rag_evaluation\processing\evaluate_rag.py --tag "v2_prompt" --judge
 ```
 
 The evaluator uses `tests/data/golden_dataset_tarot_30.csv` when present and

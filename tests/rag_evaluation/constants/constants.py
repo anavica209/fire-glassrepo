@@ -1,0 +1,76 @@
+from pathlib import Path
+import re
+
+from app.core.constants import CARD_TEXT
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DATASET_CANDIDATES = (
+    PROJECT_ROOT / "tests" / "data" / "golden_dataset_tarot_30.csv",
+    PROJECT_ROOT / "data" / "golden_dataset_tarot_30.csv",
+)
+LOG_DIRECTORY = PROJECT_ROOT / "tests" / "logs"
+HISTORY_PATH = LOG_DIRECTORY / "eval_history.csv"
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+DEFAULT_JUDGE_MODEL = "qwen/qwen3.8-27b" #openai/gpt-oss-120b #qwen/qwen3.8-27b #openai/gpt-oss-20b
+DEFAULT_REQUEST_INTERVAL_SECONDS = 6.2
+MAX_RATE_LIMIT_RETRIES = 3
+DATASET_ID_COLUMN = "id"
+DATASET_CATEGORY_COLUMN = "categoria"
+DATASET_QUESTION_COLUMN = "pregunta"
+DATASET_IDEAL_ANSWER_COLUMN = "respuesta_ideal"
+DATASET_PAGE_COLUMN = "pagina_pdf"
+DATASET_EXPECTED_KEYWORDS_COLUMN = "palabras_clave_esperadas"
+DIRECT_CATEGORY = "Directa"
+SYNONYM_CATEGORY = "Sinonimo"
+OUT_OF_CONTEXT_CATEGORY = "Fuera de contexto"
+VALID_CATEGORIES = {
+    DIRECT_CATEGORY,
+    SYNONYM_CATEGORY,
+    OUT_OF_CONTEXT_CATEGORY,
+}
+HISTORY_JUDGE_MODEL_COLUMN = "judge_model"
+HISTORY_TIMESTAMP_COLUMN = "timestamp"
+HISTORY_TAG_COLUMN = "tag"
+HISTORY_OVERALL_ACCURACY_COLUMN = "overall_accuracy_pct"
+HISTORY_DIRECT_ACCURACY_COLUMN = "direct_accuracy_pct"
+HISTORY_SYNONYM_ACCURACY_COLUMN = "synonym_accuracy_pct"
+HISTORY_OUT_OF_CONTEXT_ACCURACY_COLUMN = "out_of_context_accuracy_pct"
+HISTORY_ANSWERS_OBTAINED_COLUMN = "answers_obtained"
+HISTORY_PROMPTS_TOTAL_COLUMN = "prompts_total"
+HISTORY_KEYWORD_PRECISION_COLUMN = "keyword_precision_pct"
+HISTORY_CONTEXT_HIT_RATE_COLUMN = "context_hit_rate_pct"
+HISTORY_AVG_INPUT_TOKENS_COLUMN = "avg_input_tokens"
+HISTORY_AVG_OUTPUT_TOKENS_COLUMN = "avg_output_tokens"
+HISTORY_AVG_LATENCY_MS_COLUMN = "avg_latency_ms"
+JSONL_RECORD_TYPE_KEY = "record_type"
+JSONL_JUDGE_ENABLED_KEY = "judge_enabled"
+REQUIRED_COLUMNS = {
+    DATASET_ID_COLUMN,
+    DATASET_CATEGORY_COLUMN,
+    DATASET_QUESTION_COLUMN,
+    DATASET_IDEAL_ANSWER_COLUMN,
+    DATASET_PAGE_COLUMN,
+    DATASET_EXPECTED_KEYWORDS_COLUMN,
+}
+HISTORY_COLUMNS = (
+    HISTORY_JUDGE_MODEL_COLUMN,
+    HISTORY_TIMESTAMP_COLUMN,
+    HISTORY_TAG_COLUMN,
+    HISTORY_OVERALL_ACCURACY_COLUMN,
+    HISTORY_DIRECT_ACCURACY_COLUMN,
+    HISTORY_SYNONYM_ACCURACY_COLUMN,
+    HISTORY_OUT_OF_CONTEXT_ACCURACY_COLUMN,
+    HISTORY_ANSWERS_OBTAINED_COLUMN,
+    HISTORY_PROMPTS_TOTAL_COLUMN,
+    HISTORY_KEYWORD_PRECISION_COLUMN,
+    HISTORY_CONTEXT_HIT_RATE_COLUMN,
+    HISTORY_AVG_INPUT_TOKENS_COLUMN,
+    HISTORY_AVG_OUTPUT_TOKENS_COLUMN,
+    HISTORY_AVG_LATENCY_MS_COLUMN,
+)
+MAJOR_ARCANA = tuple(CARD_TEXT)
+MINOR_CARD_PATTERN = re.compile(
+    r"\b(?:as|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|"
+    r"sota|paje|caballero|reina|rey)\s+de\s+"
+    r"(?:bastos|copas|espadas|oros|pentaculos)\b"
+)
