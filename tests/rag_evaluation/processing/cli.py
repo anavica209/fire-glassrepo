@@ -3,22 +3,22 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .constants.constants import (
+from tests.rag_evaluation.constants.constants import (
     DATASET_CANDIDATES,
     DEFAULT_REQUEST_INTERVAL_SECONDS,
     HISTORY_PATH,
 )
-from .processing.dataset import load_dataset
-from .processing.evaluation import evaluate_case
-from .processing.judge import (
+from tests.rag_evaluation.processing.dataset import load_dataset
+from tests.rag_evaluation.processing.evaluation import evaluate_case
+from tests.rag_evaluation.processing.judge import (
     _load_rag_dependencies,
     get_judge_model,
     llm_as_a_judge,
 )
-from .processing.history_table import print_history_table
-from .processing.history_writer import _write_logs
-from .model.rate_limited_invoker import RateLimitedInvoker
-from .processing.summary import _mean, summarize
+from tests.rag_evaluation.processing.history_table import print_history_table
+from tests.rag_evaluation.processing.history_writer import _write_logs
+from tests.rag_evaluation.model.rate_limited_invoker import RateLimitedInvoker
+from tests.rag_evaluation.processing.summary import _mean, summarize
 
 
 def _parse_args() -> argparse.Namespace:

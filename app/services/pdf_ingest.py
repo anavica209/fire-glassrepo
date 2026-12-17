@@ -1,3 +1,16 @@
+"""
+Stage 1 - Indexing Pipeline.
+
+Steps implemented in this file:
+1. Data Loading / Ingestion: data_loading_ingestion()
+2. Chunking / Text Splitting: chunking_text_splitting()
+3. Embedding: embedding() - current placeholder based on keyword terms
+4. Vector Storage / Indexing: vector_storage_indexing() - current placeholder
+   with an in-memory cache; it does not use a persistent vector database yet.
+
+Stage 2 - Retrieval & Generation is implemented in app/services/chatbot/.
+"""
+
 import re
 import unicodedata
 from functools import lru_cache
@@ -39,6 +52,10 @@ STOP_WORDS = {
 
 
 def load_pdf_documents(pdf_path: Path = PDF_PATH) -> list[str]:
+    return data_loading_ingestion(pdf_path)
+
+
+def data_loading_ingestion(pdf_path: Path = PDF_PATH) -> list[str]:
     if not pdf_path.is_file():
         raise FileNotFoundError(f"No se encuentra la guía de tarot: {pdf_path}")
 
@@ -56,14 +73,31 @@ def load_pdf_documents(pdf_path: Path = PDF_PATH) -> list[str]:
 
 @lru_cache(maxsize=1)
 def _load_passages() -> tuple[str, ...]:
+    return vector_storage_indexing()
+
+
+def chunking_text_splitting(documents: list[str]) -> tuple[str, ...]:
     passages = []
     step = CHUNK_SIZE - CHUNK_OVERLAP
-    for document in load_pdf_documents():
+    for document in documents:
         for start in range(0, len(document), step):
             passage = document[start : start + CHUNK_SIZE].strip()
             if passage:
                 passages.append(passage)
     return tuple(passages)
+
+
+def embedding(text: str) -> set[str]:
+    # Placeholder RAG stage: no numeric vector embeddings are generated yet.
+    # This keyword-term projection supports the current lexical retrieval fallback.
+    return _search_terms(text)
+
+
+def vector_storage_indexing() -> tuple[str, ...]:
+    # Placeholder RAG stage: chunks are kept in a process-memory cache, not
+    # persisted in a vector database or indexed with vector-search structures.
+    documents = load_pdf_documents()
+    return chunking_text_splitting(documents)
 
 
 def _search_terms(text: str) -> set[str]:
@@ -79,17 +113,37 @@ def _search_terms(text: str) -> set[str]:
 
 
 def find_relevant_passages(query: str) -> str:
-    query_terms = _search_terms(query)
+    return retrieval(query)
+
+
+def query_embedding(query: str) -> set[str]:
+    # Placeholder RAG stage: the query uses keyword terms rather than a
+    # generated numeric embedding until an embedding model is integrated.
+    return embedding(query)
+
+
+def retrieval(query: str) -> str:
+    query_terms = query_embedding(query)
     if not query_terms:
         return ""
 
     ranked_passages = []
     for index, passage in enumerate(_load_passages()):
-        overlap = query_terms & _search_terms(passage)
+        overlap = query_terms & embedding(passage)
         if overlap:
             ranked_passages.append((len(overlap), index, passage))
 
     ranked_passages.sort(key=lambda result: (-result[0], result[1]))
+    selected_passages = reranking(query_terms, ranked_passages)
+    return "\n\n".join(selected_passages)
+
+
+def reranking(
+    query_terms: set[str],
+    ranked_passages: list[tuple[int, int, str]],
+) -> list[str]:
+    # Placeholder RAG stage: this is lexical overlap filtering, not a learned
+    # cross-encoder or dedicated reranking model.
     has_top_tie = (
         len(ranked_passages) > 1
         and ranked_passages[0][0] == ranked_passages[1][0]
@@ -105,7 +159,7 @@ def find_relevant_passages(query: str) -> str:
         ):
             continue
         selected_passages.append(passage)
-    return "\n\n".join(selected_passages)
+    return selected_passages
 
 
 def estimate_passage_precision(
