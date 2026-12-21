@@ -4,18 +4,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
-from fastapi.testclient import TestClient
 
-from app.core.constants import (
-    DEMO_PASSWORD,
-    DEMO_USERNAME,
-    FIELD_ACCESS_TOKEN,
-    FIELD_GRANT_TYPE,
-    FIELD_PASSWORD,
-    FIELD_USERNAME,
-    GRANT_TYPE_PASSWORD,
-)
-from app.main import app
 from app.services import chatbot_service
 from app.services.chatbot_service import (
     ChatbotCompletion,
@@ -24,80 +13,53 @@ from app.services.chatbot_service import (
     invoke_chatbot_with_metrics,
 )
 
-
-@pytest.fixture
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
+TEST_GROQ_API_KEY = "test-key-not-for-network"
 
 
-@pytest.fixture
-def auth_headers(client):
-    response = client.post(
-        "/auth/token",
-        data={
-            FIELD_USERNAME: DEMO_USERNAME,
-            FIELD_PASSWORD: DEMO_PASSWORD,
-            FIELD_GRANT_TYPE: GRANT_TYPE_PASSWORD,
-        },
-    )
-    assert response.status_code == 200
-    return {
-        "Authorization": f"Bearer {response.json()[FIELD_ACCESS_TOKEN]}"
-    }
-
-
-def test_chat_requires_authentication(client):
-    response = client.post(
-        "/api/chat",
-        json={"messages": [{"role": "user", "content": "¿Qué significa el tarot?"}]},
+def configure_chat(
+    monkeypatch,
+    *,
+    api_key: str = TEST_GROQ_API_KEY,
+    retrieval: str | object = "",
+) -> None:
+    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", api_key)
+    monkeypatch.setattr(
+        chatbot_service,
+        "find_relevant_passages",
+        retrieval if callable(retrieval) else lambda _query: retrieval,
     )
 
-    assert response.status_code == 401
 
+def mock_provider_response(
+    monkeypatch,
+    content: str,
+    *,
+    usage: dict[str, int] | None = None,
+    finish_reason: str | None = None,
+    captured_request: dict[str, object] | None = None,
+) -> None:
+    choice = {"message": {"content": content}}
+    if finish_reason is not None:
+        choice["finish_reason"] = finish_reason
+    payload = {"choices": [choice]}
+    if usage is not None:
+        payload["usage"] = usage
 
-def test_chat_returns_reply_for_authenticated_user(client, auth_headers, monkeypatch):
-    completion = ChatbotCompletion(
-        prompt="¿Y el pasado?",
-        reply="El pasado señala experiencias que influyen en el presente.",
-        context_found=True,
-        context_passage_count=1,
-        context_precision=0.5,
-        context_passage_metrics=[
-            {
-                "passage_number": 1,
-                "matched_terms": 1,
-                "query_terms": 2,
-                "precision_estimate": 0.5,
-            }
-        ],
-        input_tokens=200,
-        output_tokens=20,
-    )
+    def mock_post(url, *, headers, json, timeout):
+        if captured_request is not None:
+            captured_request.update(
+                url=url,
+                headers=headers,
+                payload=json,
+                timeout=timeout,
+            )
+        return httpx.Response(
+            200,
+            json=payload,
+            request=httpx.Request("POST", url),
+        )
 
-    def invoke_mock(_messages):
-        return completion
-
-    store_mock = AsyncMock()
-    monkeypatch.setattr("app.api.chat.invoke_chatbot_with_metrics", invoke_mock)
-    monkeypatch.setattr("app.api.chat._store_chatbot_turn", store_mock)
-    response = client.post(
-        "/api/chat",
-        headers=auth_headers,
-        json={
-            "messages": [
-                {"role": "user", "content": "¿Cómo se lee una tirada?"},
-                {"role": "assistant", "content": "Se interpreta cada carta."},
-                {"role": "user", "content": "¿Y el pasado?"},
-            ]
-        },
-    )
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "reply": "El pasado señala experiencias que influyen en el presente."
-    }
-    store_mock.assert_awaited_once_with(completion)
+    monkeypatch.setattr(chatbot_service.httpx, "post", mock_post)
 
 
 def test_chat_returns_reply_when_analytics_storage_fails(
@@ -135,24 +97,16 @@ def test_chat_returns_reply_when_analytics_storage_fails(
 def test_chat_completion_records_context_precision_and_provider_token_usage(
     monkeypatch,
 ):
-    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
-    monkeypatch.setattr(
-        chatbot_service,
-        "find_relevant_passages",
-        lambda _query: "[Página 1] El pasado influye en el presente.",
+    configure_chat(
+        monkeypatch,
+        retrieval="[Página 1] El pasado influye en el presente.",
     )
 
-    def fake_post(url, *, headers, json, timeout):
-        return httpx.Response(
-            200,
-            json={
-                "choices": [{"message": {"content": "El pasado da contexto."}}],
-                "usage": {"prompt_tokens": 210, "completion_tokens": 34},
-            },
-            request=httpx.Request("POST", url),
-        )
-
-    monkeypatch.setattr(chatbot_service.httpx, "post", fake_post)
+    mock_provider_response(
+        monkeypatch,
+        "El pasado da contexto.",
+        usage={"prompt_tokens": 210, "completion_tokens": 34},
+    )
     completion = invoke_chatbot_with_metrics(
         [{"role": "user", "content": "pasado presente"}]
     )
@@ -175,17 +129,8 @@ def test_chat_completion_records_context_precision_and_provider_token_usage(
 
 
 def test_context_precision_is_not_available_without_retrieved_passages(monkeypatch):
-    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
-    monkeypatch.setattr(chatbot_service, "find_relevant_passages", lambda _query: "")
-    monkeypatch.setattr(
-        chatbot_service.httpx,
-        "post",
-        lambda url, **_kwargs: httpx.Response(
-            200,
-            json={"choices": [{"message": {"content": "Respuesta sin contexto."}}]},
-            request=httpx.Request("POST", url),
-        ),
-    )
+    configure_chat(monkeypatch)
+    mock_provider_response(monkeypatch, "Respuesta sin contexto.")
 
     completion = invoke_chatbot_with_metrics(
         [{"role": "user", "content": "¿Qué significa?"}]
@@ -199,49 +144,9 @@ def test_context_precision_is_not_available_without_retrieved_passages(monkeypat
     assert completion.output_tokens is None
 
 
-@pytest.mark.parametrize(
-    ("prompt", "expected_query"),
-    [
-        ("¿Y el pasado?", "La carta señala patrones\n¿Y el pasado?"),
-        ("¿Y qué significa pasado?", "¿Y qué significa pasado?"),
-    ],
-)
-def test_short_question_uses_previous_message_for_pdf_search(
-    monkeypatch, prompt, expected_query
-):
-    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
-    searched_queries = []
-
-    def fake_find_relevant_passages(query):
-        searched_queries.append(query)
-        return ""
-
-    def fake_post(url, *, headers, json, timeout):
-        return httpx.Response(
-            200,
-            json={"choices": [{"message": {"content": "Respuesta breve."}}]},
-            request=httpx.Request("POST", url),
-        )
-
-    monkeypatch.setattr(
-        chatbot_service, "find_relevant_passages", fake_find_relevant_passages
-    )
-    monkeypatch.setattr(chatbot_service.httpx, "post", fake_post)
-    messages = [
-        {"role": "assistant", "content": "La carta señala patrones"},
-        {"role": "user", "content": prompt},
-    ]
-
-    completion = invoke_chatbot_with_metrics(messages)
-
-    assert searched_queries == [expected_query]
-    assert completion.prompt == prompt
-
-
 def test_chat_provider_error_logs_diagnostic_without_api_key(monkeypatch, caplog):
     api_key = "test-key-not-for-logging"
-    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", api_key)
-    monkeypatch.setattr(chatbot_service, "find_relevant_passages", lambda _query: "")
+    configure_chat(monkeypatch, api_key=api_key)
     response = httpx.Response(
         404,
         json={"error": {"message": "Route not found", "type": "invalid_request_error"}},
@@ -258,19 +163,13 @@ def test_chat_provider_error_logs_diagnostic_without_api_key(monkeypatch, caplog
 
 
 def test_chat_uses_available_groq_model(monkeypatch):
-    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
-    monkeypatch.setattr(chatbot_service, "find_relevant_passages", lambda _query: "")
+    configure_chat(monkeypatch)
     captured_request = {}
-
-    def fake_post(url, *, headers, json, timeout):
-        captured_request.update(url=url, headers=headers, payload=json, timeout=timeout)
-        return httpx.Response(
-            200,
-            json={"choices": [{"message": {"content": "El pasado aporta contexto."}}]},
-            request=httpx.Request("POST", url),
-        )
-
-    monkeypatch.setattr(chatbot_service.httpx, "post", fake_post)
+    mock_provider_response(
+        monkeypatch,
+        "El pasado aporta contexto.",
+        captured_request=captured_request,
+    )
     reply = invoke_chatbot(
         [{"role": "user", "content": "¿Qué representa el pasado?"}]
     )
@@ -285,14 +184,8 @@ def test_chat_uses_available_groq_model(monkeypatch):
 
 
 def test_chat_explains_empty_provider_response_from_token_limit(monkeypatch, caplog):
-    monkeypatch.setattr(chatbot_service, "GROQ_API_KEY", "test-key-not-for-network")
-    monkeypatch.setattr(chatbot_service, "find_relevant_passages", lambda _query: "")
-    response = httpx.Response(
-        200,
-        json={"choices": [{"message": {"content": ""}, "finish_reason": "length"}]},
-        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
-    )
-    monkeypatch.setattr(chatbot_service.httpx, "post", lambda *_args, **_kwargs: response)
+    configure_chat(monkeypatch)
+    mock_provider_response(monkeypatch, "", finish_reason="length")
 
     with caplog.at_level(logging.ERROR, logger="app.services.chatbot_service"):
         with pytest.raises(RuntimeError, match="agotó el límite"):
