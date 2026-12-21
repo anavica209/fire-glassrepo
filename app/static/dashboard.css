@@ -1,0 +1,68 @@
+.reading-intro h1 {
+  margin: 22px 0 16px;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: calc(clamp(52px, 6vw, 82px) + 3px);
+  line-height: 1.07;
+  letter-spacing: -.04em;
+  font-weight: 400;
+  text-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+.reading-intro h1 em {
+  background: linear-gradient(125deg, #ffe6b3 10%, var(--amber-bright) 50%, var(--fire-core) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 400;
+  filter: drop-shadow(0 0 20px rgba(245, 165, 68, 0.38));
+}
+.reading-intro p {
+  color: #b8c7d4;
+  font-size: calc(14px + 3px);
+  line-height: 1.9;
+}
+.reading-intro { padding: 74px 0 0; text-align: center; }
+.reading-intro h1 { margin: 20px 0 14px; font-size: calc(clamp(49px, 5vw, 69px) + 3px); }
+.reading-intro p { margin: 0; font-size: calc(12px + 3px); }
+.reading-area {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 375px;
+  padding: 40px 0 48px;
+}
+.reading-orbit {
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  border: 1px solid rgba(139, 187, 208, 0.07);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.orbit-one {
+  width: min(670px, 82vw);
+  height: 250px;
+  box-shadow: 0 0 36px rgba(103, 188, 222, 0.08);
+}
+.orbit-two {
+  width: min(820px, 97vw);
+  height: 340px;
+  border-color: rgba(243, 200, 125, 0.16);
+  box-shadow: 0 0 44px rgba(225, 134, 52, 0.08);
+}
+@keyframes sparkle { to { transform: rotate(360deg); } }
+@media (max-width: 800px) {
+.reading-intro { padding-top: 62px; }
+}
+@media (max-width: 520px) {
+.reading-intro { padding-top: 55px; }
+.reading-intro h1 { font-size: calc(47px + 3px); }
+.reading-intro p { padding: 0 8px; font-size: calc(11px + 3px); }
+.reading-area { min-height: 350px; padding-top: 35px; }
+}
+
+.draw-button { min-width: 210px; margin-top: 25px; padding: 0 18px; }
+.draw-button:disabled { opacity: .72; cursor: wait; }
