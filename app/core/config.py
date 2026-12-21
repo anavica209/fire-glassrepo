@@ -45,7 +45,10 @@ def _database_url() -> URL:
 
 DATABASE_URL = _database_url()
 
-SESSION_SECRET = os.getenv("SESSION_SECRET", "change-this-development-secret")
+SESSION_SECRET = os.getenv("SESSION_SECRET")
+if not SESSION_SECRET:
+    raise ValueError("SESSION_SECRET environment variable must be set")
+
 JWT_SECRET = os.getenv("JWT_SECRET") or secrets.token_urlsafe(32)
 if not os.getenv("JWT_SECRET"):
     logger.warning(

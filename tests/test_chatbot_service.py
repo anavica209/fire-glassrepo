@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi.testclient import TestClient
 
 from app.core.constants import (
@@ -97,6 +98,38 @@ def test_chat_returns_reply_for_authenticated_user(client, auth_headers, monkeyp
         "reply": "El pasado señala experiencias que influyen en el presente."
     }
     store_mock.assert_awaited_once_with(completion)
+
+
+def test_chat_returns_reply_when_analytics_storage_fails(
+    client, auth_headers, monkeypatch, caplog
+):
+    completion = ChatbotCompletion(
+        prompt="¿Qué significa el tarot?",
+        reply="Una lectura puede ofrecer una perspectiva.",
+        context_found=False,
+        context_passage_count=0,
+        context_precision=None,
+        context_passage_metrics=[],
+        input_tokens=None,
+        output_tokens=None,
+    )
+    store_mock = AsyncMock(side_effect=SQLAlchemyError("database unavailable"))
+    monkeypatch.setattr(
+        "app.api.chat.invoke_chatbot_with_metrics", lambda _messages: completion
+    )
+    monkeypatch.setattr("app.api.chat._store_chatbot_turn", store_mock)
+
+    with caplog.at_level(logging.ERROR, logger="app.api.chat"):
+        response = client.post(
+            "/api/chat",
+            headers=auth_headers,
+            json={"messages": [{"role": "user", "content": completion.prompt}]},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"reply": completion.reply}
+    store_mock.assert_awaited_once_with(completion)
+    assert "Could not save chatbot analytics" in caplog.text
 
 
 def test_chat_completion_records_context_precision_and_provider_token_usage(

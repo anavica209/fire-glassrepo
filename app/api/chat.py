@@ -73,11 +73,7 @@ async def chat(
 
     try:
         await _store_chatbot_turn(completion)
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError:
         logger.exception("Could not save chatbot analytics for a completed turn.")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="No pudimos registrar las métricas de esta respuesta.",
-        ) from exc
 
     return {"reply": completion.reply}
