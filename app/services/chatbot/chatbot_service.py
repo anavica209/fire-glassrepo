@@ -54,6 +54,7 @@ class ChatBotService:
             context_passage_metrics=metrics,
             input_tokens=self._reported_token_count(usage, "prompt_tokens"),
             output_tokens=self._reported_token_count(usage, "completion_tokens"),
+            retrieved_passages=passages,
         )
 
     def prompt_augmentation(self, context: str) -> str:

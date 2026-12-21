@@ -51,7 +51,13 @@ def test_result_scores_lexical_precision_and_context_before_llm_reply():
 
     def invoke(messages: list[dict[str, str]]) -> FakeCompletion:
         assert messages == [{"role": "user", "content": case.question}]
-        return FakeCompletion("El pasado señala experiencias.", True, 12, 4)
+        return FakeCompletion(
+            "El pasado señala experiencias.",
+            True,
+            12,
+            4,
+            retrieved_passages=["[Página 3] El pasado señala experiencias."],
+        )
 
     def estimate(
         question: str, passages: list[str]

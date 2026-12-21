@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -11,3 +11,4 @@ class ChatbotCompletion:
     context_passage_metrics: list[dict[str, int | float]]
     input_tokens: int | None
     output_tokens: int | None
+    retrieved_passages: list[str] = field(default_factory=list)

@@ -179,3 +179,7 @@ This repository uses **GitHub Actions** (`.github/workflows/ci.yml`) to automate
 - **Quality & Security:** Checks code formatting with `black`, runs static security analysis with `bandit`, audits dependencies with `safety`, executes the `pytest` suite, and validates the `Dockerfile` build.
 - **Deployment:** On a successful `push` to `main`, triggers a webhook to automatically redeploy the updated container in **Dokploy**.
 - **Dependency Updates:** Configured with **Dependabot** (`.github/dependabot.yml`) to open weekly Pull Requests for Python and GitHub Actions updates.
+
+## Knowledge Base / Data Source
+The PDF document included in this repository was synthetically generated using AI specifically for testing and demonstration purposes of this RAG chatbot. It does not contain proprietary or third-party copyrighted material.
+

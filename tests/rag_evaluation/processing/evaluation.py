@@ -26,15 +26,22 @@ def evaluate_case(
     passage_precision_metrics: list[dict[str, int | float]] = []
     retrieval_complete = False
     try:
-        context = retrieve(case.question)
-        passages = [passage for passage in context.split("\n\n") if passage]
-        if estimate_precision is not None:
-            passage_precision_metrics = estimate_precision(case.question, passages)
-        retrieval_complete = True
         if before_invoke is not None:
             before_invoke()
         request_started = time.perf_counter()
         completion = invoke([{"role": "user", "content": case.question}])
+        completion_passages = getattr(completion, "retrieved_passages", None)
+        if completion_passages is not None:
+            passages = list(completion_passages)
+            retrieval_complete = True
+            completion_metrics = getattr(
+                completion, "context_passage_metrics", None
+            )
+            if completion_metrics:
+                passage_precision_metrics = list(completion_metrics)
+            elif estimate_precision is not None:
+                passage_precision_metrics = estimate_precision(case.question, passages)
+            retrieval_complete = True
         latency_ms = (time.perf_counter() - request_started) * 1000
     except (httpx.HTTPError, OSError, RuntimeError, TimeoutError, ValueError) as exc:
         return _build_error_result(
