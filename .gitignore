@@ -5,3 +5,6 @@ __pycache__/
 fire_glass_analytics.db
 data/fire_glass_analytics.db
 tests/logs/
+
+# Persistent ChromaDB index
+data/chroma/
