@@ -1,61 +1,146 @@
-import string
+import sys
+from types import SimpleNamespace
 
 from app.services import pdf_ingest
 
 
-def test_context_filters_weak_second_and_third_passages(monkeypatch):
-    passages = (
-        "Luna torre estrella mundo",
-        "Luna torre",
-        "Estrella",
-        "Mundo",
-    )
-    monkeypatch.setattr(pdf_ingest, "_load_passages", lambda: passages)
+class FakeEmbeddingModel:
+    def __init__(self):
+        self.encoded_texts = []
 
-    context = pdf_ingest.find_relevant_passages("luna torre estrella mundo")
+    def encode(self, texts, **_kwargs):
+        self.encoded_texts.extend(texts)
+        return FakeArray([[float(index + 1), 0.5] for index, _ in enumerate(texts)])
 
-    assert context.split("\n\n") == [
-        "Luna torre estrella mundo",
-        "Luna torre",
+
+class FakeArray(list):
+    def tolist(self):
+        return list(self)
+
+
+class FakeCollection:
+    def __init__(self, documents=None, metadatas=None):
+        self.documents = documents or []
+        self.metadatas = metadatas or []
+        self.added = None
+        self.query_args = None
+        self.deleted = None
+
+    def delete(self, **kwargs):
+        self.deleted = kwargs
+
+    def add(self, **kwargs):
+        self.added = kwargs
+
+    def query(self, **kwargs):
+        self.query_args = kwargs
+        return {
+            "documents": [self.documents],
+            "metadatas": [self.metadatas],
+        }
+
+
+def test_pdf_extraction_preserves_each_page_number(tmp_path, monkeypatch):
+    pdf_path = tmp_path / "guide.pdf"
+    pdf_path.touch()
+
+    class FakeReader:
+        pages = [
+            SimpleNamespace(extract_text=lambda: " First page\n text "),
+            SimpleNamespace(extract_text=lambda: "Second page"),
+            SimpleNamespace(extract_text=lambda: ""),
+        ]
+
+    monkeypatch.setattr(pdf_ingest, "PdfReader", lambda _path: FakeReader())
+
+    assert pdf_ingest.data_loading_ingestion(pdf_path) == [
+        {"text": "First page text", "metadata": {"page_number": 1}},
+        {"text": "Second page", "metadata": {"page_number": 2}},
     ]
 
 
-def test_single_term_match_is_rejected_even_at_half_query_coverage(monkeypatch):
-    passages = ("Luna torre", "Luna")
-    monkeypatch.setattr(pdf_ingest, "_load_passages", lambda: passages)
-
-    context = pdf_ingest.find_relevant_passages("luna torre")
-
-    assert context == "Luna torre"
-
-
-def test_top_score_tie_includes_only_the_top_two_even_with_weak_matches(
-    monkeypatch,
+def test_ingestion_splits_pages_and_persists_dense_passage_embeddings(
+    tmp_path, monkeypatch
 ):
-    passages = ("Luna", "Torre", "Estrella")
-    monkeypatch.setattr(pdf_ingest, "_load_passages", lambda: passages)
-
-    context = pdf_ingest.find_relevant_passages("luna torre estrella mundo")
-
-    assert context.split("\n\n") == ["Luna", "Torre"]
-
-
-def test_pdf_passages_respect_configured_chunk_size_and_overlap(monkeypatch):
-    alphabet = string.ascii_lowercase
-    document = "".join(
-        alphabet[index % len(alphabet)]
-        for index in range(pdf_ingest.CHUNK_SIZE + 1)
+    model = FakeEmbeddingModel()
+    collection = FakeCollection()
+    monkeypatch.setattr(pdf_ingest, "get_embedding_model", lambda: model)
+    monkeypatch.setattr(pdf_ingest, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(
+        pdf_ingest,
+        "load_pdf_documents",
+        lambda _path: [
+            {
+                "text": "A" * (pdf_ingest.CHUNK_SIZE + 1),
+                "metadata": {"page_number": 4},
+            }
+        ],
     )
-    monkeypatch.setattr(pdf_ingest, "load_pdf_documents", lambda: [document])
-    pdf_ingest._load_passages.cache_clear()
-    try:
-        passages = pdf_ingest._load_passages()
-    finally:
-        pdf_ingest._load_passages.cache_clear()
+
+    class FakeSplitter:
+        def __init__(self, *, chunk_size, chunk_overlap):
+            assert chunk_size == pdf_ingest.CHUNK_SIZE
+            assert chunk_overlap == pdf_ingest.CHUNK_OVERLAP
+
+        def split_text(self, text):
+            return [
+                text[: pdf_ingest.CHUNK_SIZE],
+                text[pdf_ingest.CHUNK_SIZE - pdf_ingest.CHUNK_OVERLAP :],
+            ]
+
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_text_splitters",
+        SimpleNamespace(RecursiveCharacterTextSplitter=FakeSplitter),
+    )
+
+    passages = pdf_ingest.vector_storage_indexing(tmp_path / "guide.pdf")
+    source = str((tmp_path / "guide.pdf").resolve())
 
     assert len(passages) == 2
-    assert len(passages[0]) == pdf_ingest.CHUNK_SIZE
-    assert len(passages[1]) == pdf_ingest.CHUNK_OVERLAP + 1
-    assert passages[0][-pdf_ingest.CHUNK_OVERLAP :] == passages[1][
-        : pdf_ingest.CHUNK_OVERLAP
+    assert passages[0].startswith("[Página 4]")
+    assert collection.deleted == {"where": {"source": source}}
+    assert collection.added["documents"] == ["A" * 300, "A" * 61]
+    assert [metadata["page_number"] for metadata in collection.added["metadatas"]] == [
+        4,
+        4,
     ]
+    assert all(
+        metadata["source"] == source
+        for metadata in collection.added["metadatas"]
+    )
+    assert model.encoded_texts == [
+        "passage: " + text for text in collection.added["documents"]
+    ]
+    assert collection.added["embeddings"] == [[1.0, 0.5], [2.0, 0.5]]
+
+
+def test_retrieval_encodes_query_and_formats_relevant_pages(monkeypatch):
+    model = FakeEmbeddingModel()
+    collection = FakeCollection(
+        documents=["A meaningful passage.", "Another relevant passage."],
+        metadatas=[{"page_number": 5}, {"page_number": 9}],
+    )
+    monkeypatch.setattr(pdf_ingest, "get_embedding_model", lambda: model)
+    monkeypatch.setattr(pdf_ingest, "get_chroma_collection", lambda: collection)
+
+    context = pdf_ingest.find_relevant_passages("meaning of the cards")
+
+    assert context == (
+        "[Página 5] A meaningful passage.\n\n"
+        "[Página 9] Another relevant passage."
+    )
+    assert model.encoded_texts == ["query: meaning of the cards"]
+    assert collection.query_args == {
+        "query_embeddings": [[1.0, 0.5]],
+        "n_results": pdf_ingest.RETRIEVAL_INITIAL_K,
+        "include": ["documents", "metadatas"],
+    }
+
+
+def test_blank_query_does_not_query_collection(monkeypatch):
+    collection = FakeCollection()
+    monkeypatch.setattr(pdf_ingest, "get_chroma_collection", lambda: collection)
+
+    assert pdf_ingest.retrieval("  ") == ""
+    assert collection.query_args is None

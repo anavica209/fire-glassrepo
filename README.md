@@ -55,6 +55,19 @@ Open [http://localhost:8000](http://localhost:8000). Demo credentials: `admin` /
 
 The expandable chat drawer on the reading page explains tarot basics and the past, present, and future positions using `data/raw/guia_completa_tarot-v2.pdf` as reference. To enable responses, set `GROQ_API_KEY` in `.env`; without it, the drawer remains available and explains how to configure the service.
 
+PDF ingestion uses `pypdf` to retain page numbers, splits pages into 300-character
+chunks with 60-character overlap, and stores `intfloat/multilingual-e5-small`
+embeddings in the persistent ChromaDB collection under `data/chroma`. Build or
+refresh the index from the project root with:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.services.pdf_ingest
+```
+
+The script uses `CHROMA_PERSIST_DIR`, `CHROMA_COLLECTION_NAME`, `EMBEDDING_MODEL`,
+and `PDF_PATH` from `.env` when set. Docker runs the same ingestion command at
+startup; the Compose `./data:/code/data` mount keeps the vector index persistent.
+
 ## Tests
 
 Install the development dependencies and run the test suite:
@@ -117,7 +130,11 @@ The demo `admin` account sees an Analytics link in the top navigation. It shows 
 
 The Chatbot tab records the latest user prompt and the final reply for each successful turn, along with whether context was retrieved, a lexical match estimate for each retrieved passage, and input/output token counts reported by Groq. The context hit rate means the share of turns with at least one retrieved passage; the lexical estimate is the share of distinct query terms found in a passage, not a human relevance judgment. Prompts and replies are visible only in the admin analytics page. The table shows the latest 200 turns, while summary totals cover all recorded turns.
 
-PDF retrieval uses 300-character passages with a 60-character overlap. For follow-up questions under four words, the search query combines the latest message with the preceding message. It includes the top two passages when the top score is tied; otherwise, it adds the second or third only when each has at least two shared query terms and covers at least half of the query's searchable terms. This limits retrieved text to at most 900 characters per turn; actual input tokens also include the chat history and system prompt.
+PDF retrieval uses dense multilingual embeddings to return up to three similar
+passages, formatted with their source page numbers. For follow-up questions under
+four words, the search query combines the latest message with the preceding
+message. Retrieved text is limited to 900 characters per turn; actual input
+tokens also include the chat history and system prompt.
 
 Reading-time analytics use the `section_time_events` table; chatbot analytics use `chatbot_turn_events`. The application requires `DATABASE_URL` and uses `POSTGRES_DB_PASS` as its password when the URL omits it. It uses the `postgresql+asyncpg` driver. The Docker image runs `alembic upgrade head` before starting the application, so analytics tables are created or upgraded during deployment. When starting the app directly (outside Docker), run `alembic upgrade head` first. New schema changes should be created as Alembic revisions and committed with the application code.
 

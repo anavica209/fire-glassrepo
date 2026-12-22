@@ -1,6 +1,7 @@
 import httpx
 
 import app.services.chatbot_service as chatbot_service
+from app.services.chatbot.system_prompt import SYSTEM_PROMPT
 
 
 def configure_chat_retrieval(monkeypatch, context):
@@ -50,7 +51,12 @@ def test_short_followup_searches_with_previous_assistant_message(monkeypatch):
     assert completion.context_found is True
 
     system_prompt = captured_payload["messages"][0]["content"]
-    assert "La carta pasada representa experiencias acumuladas." in system_prompt
+    assert system_prompt == (
+        f"{SYSTEM_PROMPT}\n\n"
+        "Material de referencia de la guía de tarot:\n"
+        "[Página 2] La carta pasada representa experiencias acumuladas."
+    )
+    assert captured_payload["messages"][0]["role"] == "system"
     assert captured_payload["messages"][1:] == messages
 
 

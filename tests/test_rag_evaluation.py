@@ -1,0 +1,75 @@
+import sys
+from types import SimpleNamespace
+
+from app.core.config import RERANKER_MODEL
+from app.services import reranker
+from app.services.chatbot.rag_evaluation import RagEvaluation
+
+
+class FakeReranker:
+    def __init__(self, scores):
+        self.scores = scores
+        self.pairs = None
+
+    def predict(self, pairs):
+        self.pairs = pairs
+        return self.scores
+
+
+def test_get_reranker_loads_and_caches_configured_cross_encoder(monkeypatch):
+    calls = []
+
+    def fake_cross_encoder(model_name, *, max_length):
+        model = object()
+        calls.append((model_name, max_length, model))
+        return model
+
+    monkeypatch.setitem(
+        sys.modules,
+        "sentence_transformers",
+        SimpleNamespace(CrossEncoder=fake_cross_encoder),
+    )
+    reranker.get_reranker.cache_clear()
+    try:
+        first = reranker.get_reranker()
+        second = reranker.get_reranker()
+    finally:
+        reranker.get_reranker.cache_clear()
+
+    assert first is second
+    assert calls == [(RERANKER_MODEL, 512, first)]
+
+
+def test_rerank_sorts_by_neural_score_and_keeps_top_k(monkeypatch):
+    passages = [
+        "[Página 1] Pasaje en español.",
+        "[Página 2] English passage.",
+        "[Página 3] Otro pasaje.",
+        "[Página 4] Another passage.",
+    ]
+    reranker = FakeReranker([0.2, 0.9, 0.4, 0.8])
+    monkeypatch.setattr(
+        "app.services.chatbot.rag_evaluation.get_reranker",
+        lambda: reranker,
+    )
+    rag_evaluation = RagEvaluation(
+        retrieve=lambda _query: "",
+        estimate_precision=lambda _query, _passages: [],
+    )
+
+    result = rag_evaluation.rerank(
+        "consulta / query",
+        "\n\n".join(passages),
+    )
+
+    assert result == [
+        "[Página 2] English passage.",
+        "[Página 4] Another passage.",
+        "[Página 3] Otro pasaje.",
+    ]
+    assert reranker.pairs == [
+        ("consulta / query", "Pasaje en español."),
+        ("consulta / query", "English passage."),
+        ("consulta / query", "Otro pasaje."),
+        ("consulta / query", "Another passage."),
+    ]

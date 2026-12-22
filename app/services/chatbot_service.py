@@ -6,7 +6,6 @@ from app.services.chatbot.chatbot_service import ChatBotService
 from app.services.chatbot.groq_chat_provider import GroqChatProvider
 from app.services.chatbot.rag_evaluation import RagEvaluation
 from app.services.chatbot.reply_formatter import ReplyFormatter
-from app.services.chatbot.system_prompt import SYSTEM_PROMPT
 from app.services.pdf_ingest import (
     estimate_passage_precision,
     find_relevant_passages,

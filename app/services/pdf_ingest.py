@@ -1,31 +1,23 @@
-"""
-Stage 1 - Indexing Pipeline.
-
-Steps implemented in this file:
-1. Data Loading / Ingestion: data_loading_ingestion()
-2. Chunking / Text Splitting: chunking_text_splitting()
-3. Embedding: embedding() - current placeholder based on keyword terms
-4. Vector Storage / Indexing: vector_storage_indexing() - current placeholder
-   with an in-memory cache; it does not use a persistent vector database yet.
-
-Stage 2 - Retrieval & Generation is implemented in app/services/chatbot/.
-"""
+"""PDF indexing and dense retrieval with a persistent ChromaDB collection."""
 
 import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from pypdf import PdfReader
 
-from app.core.config import PROJECT_ROOT
+from app.core.config import (
+    CHROMA_COLLECTION_NAME,
+    CHROMA_PERSIST_DIR,
+    EMBEDDING_MODEL,
+    PDF_PATH,
+    RETRIEVAL_INITIAL_K,
+)
 
-PDF_PATH = PROJECT_ROOT / "data" / "raw" / "guia_completa_tarot-v2.pdf"
 CHUNK_SIZE = 300
 CHUNK_OVERLAP = 60
-MAX_PASSAGES = 3
-MIN_PASSAGE_MATCH_RATIO = 0.5
-MIN_PASSAGE_MATCHES = 2
 STOP_WORDS = {
     "como",
     "con",
@@ -51,11 +43,11 @@ STOP_WORDS = {
 }
 
 
-def load_pdf_documents(pdf_path: Path = PDF_PATH) -> list[str]:
+def load_pdf_documents(pdf_path: Path = PDF_PATH) -> list[dict[str, Any]]:
     return data_loading_ingestion(pdf_path)
 
 
-def data_loading_ingestion(pdf_path: Path = PDF_PATH) -> list[str]:
+def data_loading_ingestion(pdf_path: Path = PDF_PATH) -> list[dict[str, Any]]:
     if not pdf_path.is_file():
         raise FileNotFoundError(f"No se encuentra la guía de tarot: {pdf_path}")
 
@@ -64,7 +56,9 @@ def data_loading_ingestion(pdf_path: Path = PDF_PATH) -> list[str]:
     for page_number, page in enumerate(reader.pages, start=1):
         text = re.sub(r"\s+", " ", page.extract_text() or "").strip()
         if text:
-            documents.append(f"[Página {page_number}] {text}")
+            documents.append(
+                {"text": text, "metadata": {"page_number": page_number}}
+            )
 
     if not documents:
         raise ValueError(f"No se pudo extraer texto de la guía de tarot: {pdf_path}")
@@ -72,94 +66,113 @@ def data_loading_ingestion(pdf_path: Path = PDF_PATH) -> list[str]:
 
 
 @lru_cache(maxsize=1)
-def _load_passages() -> tuple[str, ...]:
-    return vector_storage_indexing()
+def get_embedding_model() -> Any:
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(EMBEDDING_MODEL)
 
 
-def chunking_text_splitting(documents: list[str]) -> tuple[str, ...]:
-    passages = []
-    step = CHUNK_SIZE - CHUNK_OVERLAP
-    for document in documents:
-        for start in range(0, len(document), step):
-            passage = document[start : start + CHUNK_SIZE].strip()
-            if passage:
-                passages.append(passage)
-    return tuple(passages)
+@lru_cache(maxsize=1)
+def get_chroma_client() -> Any:
+    import chromadb
+
+    CHROMA_PERSIST_DIR.mkdir(parents=True, exist_ok=True)
+    return chromadb.PersistentClient(path=str(CHROMA_PERSIST_DIR))
 
 
-def embedding(text: str) -> set[str]:
-    # Placeholder RAG stage: no numeric vector embeddings are generated yet.
-    # This keyword-term projection supports the current lexical retrieval fallback.
-    return _search_terms(text)
-
-
-def vector_storage_indexing() -> tuple[str, ...]:
-    # Placeholder RAG stage: chunks are kept in a process-memory cache, not
-    # persisted in a vector database or indexed with vector-search structures.
-    documents = load_pdf_documents()
-    return chunking_text_splitting(documents)
-
-
-def _search_terms(text: str) -> set[str]:
-    normalized = unicodedata.normalize("NFKD", text.casefold())
-    without_accents = "".join(
-        character for character in normalized if not unicodedata.combining(character)
+@lru_cache(maxsize=1)
+def get_chroma_collection() -> Any:
+    return get_chroma_client().get_or_create_collection(
+        name=CHROMA_COLLECTION_NAME,
+        metadata={"hnsw:space": "cosine"},
     )
-    return {
-        term
-        for term in re.findall(r"[a-z0-9]+", without_accents)
-        if len(term) > 2 and term not in STOP_WORDS
-    }
+
+
+def chunking_text_splitting(
+    documents: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+    )
+    chunks = []
+    for document in documents:
+        for text in splitter.split_text(document["text"]):
+            if text.strip():
+                chunks.append(
+                    {"text": text.strip(), "metadata": dict(document["metadata"])}
+                )
+    return chunks
+
+
+def _encode_texts(texts: list[str], prefix: str) -> list[list[float]]:
+    embeddings = get_embedding_model().encode(
+        [f"{prefix}{text}" for text in texts],
+        convert_to_numpy=True,
+        normalize_embeddings=True,
+    )
+    return embeddings.tolist()
+
+
+def embedding(text: str) -> list[float]:
+    """Encode a passage using the E5 passage prefix."""
+    return _encode_texts([text], "passage: ")[0]
+
+
+def vector_storage_indexing(pdf_path: Path = PDF_PATH) -> tuple[str, ...]:
+    documents = load_pdf_documents(pdf_path)
+    chunks = chunking_text_splitting(documents)
+    if not chunks:
+        raise ValueError(f"No se pudieron crear fragmentos de la guía: {pdf_path}")
+
+    source = str(pdf_path.resolve())
+    collection = get_chroma_collection()
+    collection.delete(where={"source": source})
+    collection.add(
+        ids=[
+            f"{source}:page-{chunk['metadata']['page_number']}:chunk-{index}"
+            for index, chunk in enumerate(chunks)
+        ],
+        documents=[chunk["text"] for chunk in chunks],
+        metadatas=[{**chunk["metadata"], "source": source} for chunk in chunks],
+        embeddings=_encode_texts(
+            [chunk["text"] for chunk in chunks],
+            "passage: ",
+        ),
+    )
+    return tuple(
+        f"[Página {chunk['metadata']['page_number']}] {chunk['text']}"
+        for chunk in chunks
+    )
 
 
 def find_relevant_passages(query: str) -> str:
     return retrieval(query)
 
 
-def query_embedding(query: str) -> set[str]:
-    # Placeholder RAG stage: the query uses keyword terms rather than a
-    # generated numeric embedding until an embedding model is integrated.
-    return embedding(query)
+def query_embedding(query: str) -> list[float]:
+    """Encode a query using the E5 query prefix."""
+    return _encode_texts([query], "query: ")[0]
 
 
 def retrieval(query: str) -> str:
-    query_terms = query_embedding(query)
-    if not query_terms:
+    if not query.strip():
         return ""
 
-    ranked_passages = []
-    for index, passage in enumerate(_load_passages()):
-        overlap = query_terms & embedding(passage)
-        if overlap:
-            ranked_passages.append((len(overlap), index, passage))
-
-    ranked_passages.sort(key=lambda result: (-result[0], result[1]))
-    selected_passages = reranking(query_terms, ranked_passages)
-    return "\n\n".join(selected_passages)
-
-
-def reranking(
-    query_terms: set[str],
-    ranked_passages: list[tuple[int, int, str]],
-) -> list[str]:
-    # Placeholder RAG stage: this is lexical overlap filtering, not a learned
-    # cross-encoder or dedicated reranking model.
-    has_top_tie = (
-        len(ranked_passages) > 1
-        and ranked_passages[0][0] == ranked_passages[1][0]
+    results = get_chroma_collection().query(
+        query_embeddings=[query_embedding(query)],
+        n_results=RETRIEVAL_INITIAL_K,
+        include=["documents", "metadatas"],
     )
-    max_passages = 2 if has_top_tie else MAX_PASSAGES
-    selected_passages = []
-    for rank, (matched_terms, _, passage) in enumerate(
-        ranked_passages[:max_passages]
-    ):
-        if rank > 0 and not (has_top_tie and rank == 1) and (
-            matched_terms < MIN_PASSAGE_MATCHES
-            or matched_terms / len(query_terms) < MIN_PASSAGE_MATCH_RATIO
-        ):
-            continue
-        selected_passages.append(passage)
-    return selected_passages
+    documents = results.get("documents") or [[]]
+    metadatas = results.get("metadatas") or [[]]
+    passages = []
+    for document, metadata in zip(documents[0], metadatas[0]):
+        if document and metadata and "page_number" in metadata:
+            passages.append(f"[Página {metadata['page_number']}] {document}")
+    return "\n\n".join(passages)
 
 
 def estimate_passage_precision(
@@ -181,3 +194,24 @@ def estimate_passage_precision(
             }
         )
     return metrics
+
+
+def _search_terms(text: str) -> set[str]:
+    normalized = unicodedata.normalize("NFKD", text.casefold())
+    without_accents = "".join(
+        character for character in normalized if not unicodedata.combining(character)
+    )
+    return {
+        term
+        for term in re.findall(r"[a-z0-9]+", without_accents)
+        if len(term) > 2 and term not in STOP_WORDS
+    }
+
+
+def main() -> None:
+    passages = vector_storage_indexing()
+    print(f"Indexed {len(passages)} passages from {PDF_PATH}.")
+
+
+if __name__ == "__main__":
+    main()

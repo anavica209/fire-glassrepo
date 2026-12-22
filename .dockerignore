@@ -5,7 +5,10 @@ __pycache__/
 .vscode/
 .git/
 
-# Ignore sensitive files, tests, and local database
+# Ignore sensitive files and tests
 .env
 tests/
-data/
+data/*
+!data/raw/
+data/raw/*
+!data/raw/guia_completa_tarot-v2.pdf

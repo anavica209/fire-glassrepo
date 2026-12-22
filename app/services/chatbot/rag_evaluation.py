@@ -9,8 +9,15 @@ Steps implemented in this file:
 5. Generation: continues in ChatBotService and GroqChatProvider.
 """
 
+import re
 from collections.abc import Callable
 from statistics import mean
+
+from app.core.config import RERANK_TOP_K
+from app.services.reranker import get_reranker
+
+
+_PAGE_PREFIX = re.compile(r"^\[Página \d+\]\s*")
 
 
 class RagEvaluation:
@@ -60,12 +67,28 @@ class RagEvaluation:
 
     def rerank(
         self,
-        _query: str,
+        query: str,
         retrieved_context: str,
     ) -> list[str]:
-        # Placeholder for Reranking: PDF retrieval already ranks passages before
-        # this method splits them. No separate reranker model is used yet.
-        return [passage for passage in retrieved_context.split("\n\n") if passage]
+        passages = [
+            passage for passage in retrieved_context.split("\n\n") if passage
+        ]
+        if not passages:
+            return []
+
+        pairs = [
+            (query, _PAGE_PREFIX.sub("", passage, count=1))
+            for passage in passages
+        ]
+        scores = get_reranker().predict(pairs)
+        ranked_passages = sorted(
+            zip(passages, scores),
+            key=lambda passage_and_score: passage_and_score[1],
+            reverse=True,
+        )
+        return [
+            passage for passage, _score in ranked_passages[:RERANK_TOP_K]
+        ]
 
     def prompt_augmentation(self, passages: list[str]) -> str:
         return "\n\n".join(passages)
