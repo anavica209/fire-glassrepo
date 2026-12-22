@@ -17,8 +17,13 @@ services:
     networks:
       - dokploy-network
     volumes:
-      - ./data:/code/data
+      - chroma_data:/code/data/chroma
+      - hf_cache:/home/appuser/.cache/huggingface
     restart: unless-stopped
+
+volumes:
+  chroma_data:
+  hf_cache:
 
 networks:
   dokploy-network:
