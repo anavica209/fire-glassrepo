@@ -13,7 +13,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # 4. Create a non-root user and ensure write permissions for the data directory
-RUN useradd -m appuser && mkdir -p /code/data && chown -R appuser:appuser /code
+#RUN useradd -m appuser && mkdir -p /code/data && chown -R appuser:appuser /code
+RUN useradd -m appuser \
+    && mkdir -p /code/data/chroma /home/appuser/.cache/huggingface \
+    && chown -R appuser:appuser /code /home/appuser/.cache
 
 # 5. Copy the application code with proper ownership
 COPY --chown=appuser:appuser . .
