@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from pypdf import PdfReader
+from rank_bm25 import BM25Okapi
 
 from app.core.config import (
     CHROMA_COLLECTION_NAME,
@@ -16,8 +17,9 @@ from app.core.config import (
     RETRIEVAL_INITIAL_K,
 )
 
-CHUNK_SIZE = 300
-CHUNK_OVERLAP = 60
+CHUNK_SIZE = 500
+CHUNK_OVERLAP = 100
+RRF_K = 60
 STOP_WORDS = {
     "como",
     "con",
@@ -130,6 +132,7 @@ def vector_storage_indexing(pdf_path: Path = PDF_PATH) -> tuple[str, ...]:
     source = str(pdf_path.resolve())
     collection = get_chroma_collection()
     collection.delete(where={"source": source})
+    get_bm25_index.cache_clear()
     collection.add(
         ids=[
             f"{source}:page-{chunk['metadata']['page_number']}:chunk-{index}"
@@ -157,10 +160,42 @@ def query_embedding(query: str) -> list[float]:
     return _encode_texts([query], "query: ")[0]
 
 
+@lru_cache(maxsize=1)
+def get_bm25_index() -> tuple[Any | None, list[tuple[str, dict[str, Any]]]]:
+    results = get_chroma_collection().get(include=["documents", "metadatas"])
+    documents = results.get("documents") or []
+    metadatas = results.get("metadatas") or []
+
+    passages = []
+    tokenized_documents = []
+    for document, metadata in zip(documents, metadatas):
+        if not document or not metadata or "page_number" not in metadata:
+            continue
+        terms = _bm25_terms(document)
+        if terms:
+            passages.append((document, metadata))
+            tokenized_documents.append(terms)
+
+    index = BM25Okapi(tokenized_documents) if tokenized_documents else None
+    return index, passages
+
+
 def retrieval(query: str) -> str:
     if not query.strip():
         return ""
 
+    dense_candidates = _retrieve_dense_candidates(query)
+    lexical_candidates = _retrieve_bm25_candidates(query)
+    fused_candidates = _fuse_ranked_candidates(
+        dense_candidates,
+        lexical_candidates,
+    )
+    return "\n\n".join(fused_candidates)
+
+
+def _retrieve_dense_candidates(
+    query: str,
+) -> list[tuple[str, dict[str, Any]]]:
     results = get_chroma_collection().query(
         query_embeddings=[query_embedding(query)],
         n_results=RETRIEVAL_INITIAL_K,
@@ -168,11 +203,48 @@ def retrieval(query: str) -> str:
     )
     documents = results.get("documents") or [[]]
     metadatas = results.get("metadatas") or [[]]
-    passages = []
-    for document, metadata in zip(documents[0], metadatas[0]):
-        if document and metadata and "page_number" in metadata:
-            passages.append(f"[Página {metadata['page_number']}] {document}")
-    return "\n\n".join(passages)
+    return [
+        (document, metadata)
+        for document, metadata in zip(documents[0], metadatas[0])
+        if document and metadata and "page_number" in metadata
+    ]
+
+
+def _retrieve_bm25_candidates(
+    query: str,
+) -> list[tuple[str, dict[str, Any]]]:
+    bm25_index, indexed_passages = get_bm25_index()
+    query_terms = _bm25_terms(query)
+    if bm25_index is None or not query_terms:
+        return []
+    scores = bm25_index.get_scores(query_terms)
+    ranked_indices = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)
+    return [
+        indexed_passages[index]
+        for index in ranked_indices[:RETRIEVAL_INITIAL_K]
+        if scores[index] > 0
+    ]
+
+
+def _fuse_ranked_candidates(
+    *ranked_lists: list[tuple[str, dict[str, Any]]],
+) -> list[str]:
+    fused_scores: dict[str, float] = {}
+    for candidates in ranked_lists:
+        seen: set[str] = set()
+        for rank, (document, metadata) in enumerate(candidates, start=1):
+            passage = f"[Página {metadata['page_number']}] {document}"
+            if passage in seen:
+                continue
+            seen.add(passage)
+            fused_scores[passage] = fused_scores.get(passage, 0.0) + (
+                1.0 / (RRF_K + rank)
+            )
+    return sorted(fused_scores, key=fused_scores.__getitem__, reverse=True)
+
+
+def _bm25_terms(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
 
 
 def estimate_passage_precision(

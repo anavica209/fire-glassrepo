@@ -39,6 +39,12 @@ class FakeCollection:
             "metadatas": [self.metadatas],
         }
 
+    def get(self, **_kwargs):
+        return {
+            "documents": self.documents,
+            "metadatas": self.metadatas,
+        }
+
 
 def test_pdf_extraction_preserves_each_page_number(tmp_path, monkeypatch):
     pdf_path = tmp_path / "guide.pdf"
@@ -100,7 +106,7 @@ def test_ingestion_splits_pages_and_persists_dense_passage_embeddings(
     assert len(passages) == 2
     assert passages[0].startswith("[Página 4]")
     assert collection.deleted == {"where": {"source": source}}
-    assert collection.added["documents"] == ["A" * 300, "A" * 61]
+    assert collection.added["documents"] == ["A" * 500, "A" * 101]
     assert [metadata["page_number"] for metadata in collection.added["metadatas"]] == [
         4,
         4,
@@ -116,6 +122,7 @@ def test_ingestion_splits_pages_and_persists_dense_passage_embeddings(
 
 
 def test_retrieval_encodes_query_and_formats_relevant_pages(monkeypatch):
+    pdf_ingest.get_bm25_index.cache_clear()
     model = FakeEmbeddingModel()
     collection = FakeCollection(
         documents=["A meaningful passage.", "Another relevant passage."],
@@ -136,6 +143,42 @@ def test_retrieval_encodes_query_and_formats_relevant_pages(monkeypatch):
         "n_results": pdf_ingest.RETRIEVAL_INITIAL_K,
         "include": ["documents", "metadatas"],
     }
+
+
+def test_retrieval_fuses_dense_and_bm25_results_and_caches_index(monkeypatch):
+    pdf_ingest.get_bm25_index.cache_clear()
+    documents = [
+        "oracle alpha",
+        "unrelated passage",
+        "oracle moon and moon",
+    ]
+    metadatas = [{"page_number": page} for page in [1, 2, 3]]
+    collection = FakeCollection(
+        documents=documents[:2],
+        metadatas=metadatas[:2],
+    )
+    collection.get = lambda **_kwargs: {
+        "documents": documents,
+        "metadatas": metadatas,
+    }
+    monkeypatch.setattr(pdf_ingest, "get_chroma_collection", lambda: collection)
+    monkeypatch.setattr(
+        pdf_ingest,
+        "query_embedding",
+        lambda _query: [1.0, 0.5],
+    )
+
+    first = pdf_ingest.retrieval("ORACLE moon")
+    second = pdf_ingest.retrieval("ORACLE moon")
+
+    assert first == second
+    assert first == (
+        "[Página 1] oracle alpha\n\n"
+        "[Página 3] oracle moon and moon\n\n"
+        "[Página 2] unrelated passage"
+    )
+    assert pdf_ingest.get_bm25_index.cache_info().misses == 1
+    assert pdf_ingest.get_bm25_index.cache_info().hits == 1
 
 
 def test_blank_query_does_not_query_collection(monkeypatch):

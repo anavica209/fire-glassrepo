@@ -130,11 +130,7 @@ The demo `admin` account sees an Analytics link in the top navigation. It shows 
 
 The Chatbot tab records the latest user prompt and the final reply for each successful turn, along with whether context was retrieved, a lexical match estimate for each retrieved passage, and input/output token counts reported by Groq. The context hit rate means the share of turns with at least one retrieved passage; the lexical estimate is the share of distinct query terms found in a passage, not a human relevance judgment. Prompts and replies are visible only in the admin analytics page. The table shows the latest 200 turns, while summary totals cover all recorded turns.
 
-PDF retrieval uses dense multilingual embeddings to return up to three similar
-passages, formatted with their source page numbers. For follow-up questions under
-four words, the search query combines the latest message with the preceding
-message. Retrieved text is limited to 900 characters per turn; actual input
-tokens also include the chat history and system prompt.
+PDF retrieval combines dense multilingual embeddings and BM25 lexical search, retrieving up to 10 candidates per retriever by default (`RETRIEVAL_INITIAL_K`) and merging them with Reciprocal Rank Fusion before reranking. For follow-up questions under four words, the search query combines the latest message with the preceding message. By default, reranking keeps up to three passages of up to 500 characters each. Page labels and separators are added to the returned context, so its total may exceed 1500 characters; `RERANK_TOP_K` is configurable. Actual input tokens also include the chat history and system prompt.
 
 Reading-time analytics use the `section_time_events` table; chatbot analytics use `chatbot_turn_events`. The application requires `DATABASE_URL` and uses `POSTGRES_DB_PASS` as its password when the URL omits it. It uses the `postgresql+asyncpg` driver. The Docker image runs `alembic upgrade head` before starting the application, so analytics tables are created or upgraded during deployment. When starting the app directly (outside Docker), run `alembic upgrade head` first. New schema changes should be created as Alembic revisions and committed with the application code.
 

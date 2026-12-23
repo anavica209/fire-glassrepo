@@ -194,12 +194,12 @@ def test_chat_explains_empty_provider_response_from_token_limit(monkeypatch, cap
     assert "finish_reason=length" in caplog.text
 
 
-def test_chat_reply_is_limited_to_five_short_lines():
+def test_chat_reply_is_limited_to_eight_short_lines():
     reply = _format_reply(" ".join(["tarot"] * 100))
     lines = reply.splitlines()
 
-    assert len(lines) == 5
-    assert all(len(line) <= 44 for line in lines)
+    assert len(lines) == 8
+    assert all(len(line) <= 55 for line in lines)
     assert lines[0].startswith("tarot")
     assert lines[-2].endswith(".")
     assert lines[-1] == "Pregúntame por otro tema si quieres."
@@ -212,6 +212,6 @@ def test_chat_reply_truncates_only_after_complete_sentences():
     )
     lines = _format_reply(response).splitlines()
 
-    assert len(lines) <= 5
+    assert len(lines) <= 8
     assert lines[-1] == "Pregúntame por otro tema si quieres."
     assert "\n".join(lines[:-1]).rstrip().endswith(".")

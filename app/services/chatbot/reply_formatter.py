@@ -5,8 +5,8 @@ import textwrap
 class ReplyFormatter:
     def __init__(
         self,
-        max_lines: int = 5,
-        max_line_length: int = 44,
+        max_lines: int = 8,
+        max_line_length: int = 55,
         follow_up_line: str = "Pregúntame por otro tema si quieres.",
     ) -> None:
         self.max_lines = max_lines
