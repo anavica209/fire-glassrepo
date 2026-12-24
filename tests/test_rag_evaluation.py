@@ -1,7 +1,7 @@
 import sys
 from types import SimpleNamespace
 
-from app.core.config import RERANKER_MODEL
+from app.core import config as settings
 from app.services import reranker
 from app.services.chatbot.rag_evaluation import RagEvaluation
 
@@ -37,17 +37,18 @@ def test_get_reranker_loads_and_caches_configured_cross_encoder(monkeypatch):
         reranker.get_reranker.cache_clear()
 
     assert first is second
-    assert calls == [(RERANKER_MODEL, 512, first)]
+    assert calls == [(settings.RERANKER_MODEL, 512, first)]
 
 
-def test_rerank_sorts_by_neural_score_and_keeps_top_k(monkeypatch):
+def test_rerank_filters_below_threshold_and_keeps_top_k(monkeypatch):
+    monkeypatch.setattr(settings, "RERANK_SCORE_THRESHOLD", 0.5)
     passages = [
         "[Página 1] Pasaje en español.",
         "[Página 2] English passage.",
         "[Página 3] Otro pasaje.",
         "[Página 4] Another passage.",
     ]
-    reranker = FakeReranker([0.2, 0.9, 0.4, 0.8])
+    reranker = FakeReranker([0.2, 0.9, 0.5, 0.8])
     monkeypatch.setattr(
         "app.services.chatbot.rag_evaluation.get_reranker",
         lambda: reranker,
@@ -73,3 +74,24 @@ def test_rerank_sorts_by_neural_score_and_keeps_top_k(monkeypatch):
         ("consulta / query", "Otro pasaje."),
         ("consulta / query", "Another passage."),
     ]
+
+
+def test_rerank_returns_no_passages_when_all_scores_are_below_threshold(
+    monkeypatch,
+):
+    reranker = FakeReranker([0.49, 0.1])
+    monkeypatch.setattr(
+        "app.services.chatbot.rag_evaluation.get_reranker",
+        lambda: reranker,
+    )
+    rag_evaluation = RagEvaluation(
+        retrieve=lambda _query: "",
+        estimate_precision=lambda _query, _passages: [],
+    )
+
+    result = rag_evaluation.rerank(
+        "consulta",
+        "[Página 1] Primer pasaje.\n\n[Página 2] Segundo pasaje.",
+    )
+
+    assert result == []

@@ -39,7 +39,7 @@ def auth_headers(client):
 def mock_reranker(monkeypatch):
     class FakeReranker:
         def predict(self, pairs):
-            return [0.0] * len(pairs)
+            return [0.8] * len(pairs)
 
     monkeypatch.setattr(
         "app.services.chatbot.rag_evaluation.get_reranker",

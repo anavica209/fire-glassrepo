@@ -6,12 +6,6 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.services import chatbot_service
-from app.services.chatbot_service import (
-    ChatbotCompletion,
-    _format_reply,
-    invoke_chatbot,
-    invoke_chatbot_with_metrics,
-)
 
 TEST_GROQ_API_KEY = "test-key-not-for-network"
 
@@ -65,7 +59,7 @@ def mock_provider_response(
 def test_chat_returns_reply_when_analytics_storage_fails(
     client, auth_headers, monkeypatch, caplog
 ):
-    completion = ChatbotCompletion(
+    completion = chatbot_service.ChatbotCompletion(
         prompt="¿Qué significa el tarot?",
         reply="Una lectura puede ofrecer una perspectiva.",
         context_found=False,
@@ -107,7 +101,7 @@ def test_chat_completion_records_context_precision_and_provider_token_usage(
         "El pasado da contexto.",
         usage={"prompt_tokens": 210, "completion_tokens": 34},
     )
-    completion = invoke_chatbot_with_metrics(
+    completion = chatbot_service.invoke_chatbot_with_metrics(
         [{"role": "user", "content": "pasado presente"}]
     )
 
@@ -130,9 +124,8 @@ def test_chat_completion_records_context_precision_and_provider_token_usage(
 
 def test_context_precision_is_not_available_without_retrieved_passages(monkeypatch):
     configure_chat(monkeypatch)
-    mock_provider_response(monkeypatch, "Respuesta sin contexto.")
 
-    completion = invoke_chatbot_with_metrics(
+    completion = chatbot_service.invoke_chatbot_with_metrics(
         [{"role": "user", "content": "¿Qué significa?"}]
     )
 
@@ -140,13 +133,59 @@ def test_context_precision_is_not_available_without_retrieved_passages(monkeypat
     assert completion.context_passage_count == 0
     assert completion.context_precision is None
     assert completion.context_passage_metrics == []
-    assert completion.input_tokens is None
-    assert completion.output_tokens is None
+    assert completion.input_tokens == 0
+    assert completion.output_tokens == 0
+
+
+def test_out_of_scope_chat_skips_provider_and_logs_zero_token_fallback(
+    client, auth_headers, monkeypatch
+):
+    configure_chat(
+        monkeypatch,
+        retrieval="[Página 1] Un fragmento no relacionado.",
+    )
+
+    class BelowThresholdReranker:
+        def predict(self, pairs):
+            return [0.49] * len(pairs)
+
+    monkeypatch.setattr(
+        "app.services.chatbot.rag_evaluation.get_reranker",
+        lambda: BelowThresholdReranker(),
+    )
+    monkeypatch.setattr(
+        chatbot_service.httpx,
+        "post",
+        lambda *_args, **_kwargs: pytest.fail("Groq should not be called"),
+    )
+    store_mock = AsyncMock()
+    monkeypatch.setattr("app.api.chat._store_chatbot_turn", store_mock)
+
+    response = client.post(
+        "/api/chat",
+        headers=auth_headers,
+        json={"messages": [{"role": "user", "content": "¿Qué tiempo hará?"}]},
+    )
+
+    assert response.status_code == 200
+    assert "fuera del alcance de la guía de tarot" in " ".join(
+        response.json()["reply"].splitlines()
+    )
+    store_mock.assert_awaited_once()
+    completion = store_mock.await_args.args[0]
+    assert completion.context_found is False
+    assert completion.context_passage_count == 0
+    assert completion.input_tokens == 0
+    assert completion.output_tokens == 0
 
 
 def test_chat_provider_error_logs_diagnostic_without_api_key(monkeypatch, caplog):
     api_key = "test-key-not-for-logging"
-    configure_chat(monkeypatch, api_key=api_key)
+    configure_chat(
+        monkeypatch,
+        api_key=api_key,
+        retrieval="[Página 1] La guía explica el tarot.",
+    )
     response = httpx.Response(
         404,
         json={"error": {"message": "Route not found", "type": "invalid_request_error"}},
@@ -156,21 +195,26 @@ def test_chat_provider_error_logs_diagnostic_without_api_key(monkeypatch, caplog
 
     with caplog.at_level(logging.ERROR, logger="app.services.chatbot_service"):
         with pytest.raises(RuntimeError, match="404"):
-            invoke_chatbot([{"role": "user", "content": "¿Qué significa el pasado?"}])
+            chatbot_service.invoke_chatbot(
+                [{"role": "user", "content": "¿Qué significa el pasado?"}]
+            )
 
     assert "Route not found" in caplog.text
     assert api_key not in caplog.text
 
 
 def test_chat_uses_available_groq_model(monkeypatch):
-    configure_chat(monkeypatch)
+    configure_chat(
+        monkeypatch,
+        retrieval="[Página 1] La guía explica el tarot.",
+    )
     captured_request = {}
     mock_provider_response(
         monkeypatch,
         "El pasado aporta contexto.",
         captured_request=captured_request,
     )
-    reply = invoke_chatbot(
+    reply = chatbot_service.invoke_chatbot(
         [{"role": "user", "content": "¿Qué representa el pasado?"}]
     )
 
@@ -184,18 +228,23 @@ def test_chat_uses_available_groq_model(monkeypatch):
 
 
 def test_chat_explains_empty_provider_response_from_token_limit(monkeypatch, caplog):
-    configure_chat(monkeypatch)
+    configure_chat(
+        monkeypatch,
+        retrieval="[Página 1] La guía explica el tarot.",
+    )
     mock_provider_response(monkeypatch, "", finish_reason="length")
 
     with caplog.at_level(logging.ERROR, logger="app.services.chatbot_service"):
         with pytest.raises(RuntimeError, match="agotó el límite"):
-            invoke_chatbot([{"role": "user", "content": "¿Qué representa el pasado?"}])
+            chatbot_service.invoke_chatbot(
+                [{"role": "user", "content": "¿Qué representa el pasado?"}]
+            )
 
     assert "finish_reason=length" in caplog.text
 
 
 def test_chat_reply_is_limited_to_eight_short_lines():
-    reply = _format_reply(" ".join(["tarot"] * 100))
+    reply = chatbot_service._format_reply(" ".join(["tarot"] * 100))
     lines = reply.splitlines()
 
     assert len(lines) == 8
@@ -210,7 +259,7 @@ def test_chat_reply_truncates_only_after_complete_sentences():
         "El pasado influye en el presente. "
         + "Esta carta señala aprendizajes que vale la pena observar con calma. " * 8
     )
-    lines = _format_reply(response).splitlines()
+    lines = chatbot_service._format_reply(response).splitlines()
 
     assert len(lines) <= 8
     assert lines[-1] == "Pregúntame por otro tema si quieres."

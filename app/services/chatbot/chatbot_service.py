@@ -20,6 +20,12 @@ from .reply_formatter import ReplyFormatter
 from .system_prompt import SYSTEM_PROMPT
 
 
+_OUT_OF_SCOPE_REPLY = (
+    "Lo siento, esa pregunta está fuera del alcance de la guía de tarot. "
+    "Puedo ayudarte con sus conceptos básicos, arcanos y símbolos."
+)
+
+
 class ChatBotService:
     def __init__(
         self,
@@ -37,6 +43,19 @@ class ChatBotService:
         prompt, context, passages, metrics, precision = (
             self.rag_evaluation.evaluate(messages)
         )
+
+        if not passages:
+            return ChatbotCompletion(
+                prompt=prompt,
+                reply=self.reply_formatter.format(_OUT_OF_SCOPE_REPLY),
+                context_found=False,
+                context_passage_count=0,
+                context_precision=precision,
+                context_passage_metrics=metrics,
+                input_tokens=0,
+                output_tokens=0,
+                retrieved_passages=[],
+            )
 
         # Stage 2.4 - Prompt Augmentation:
         # combines the system prompt with the retrieved context.

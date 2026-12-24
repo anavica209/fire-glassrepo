@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable
 from statistics import mean
 
-from app.core.config import RERANK_TOP_K
+from app.core import config as settings
 from app.services.reranker import get_reranker
 
 
@@ -82,12 +82,17 @@ class RagEvaluation:
         ]
         scores = get_reranker().predict(pairs)
         ranked_passages = sorted(
-            zip(passages, scores),
+            (
+                (passage, score)
+                for passage, score in zip(passages, scores)
+                if score >= settings.RERANK_SCORE_THRESHOLD
+            ),
             key=lambda passage_and_score: passage_and_score[1],
             reverse=True,
         )
         return [
-            passage for passage, _score in ranked_passages[:RERANK_TOP_K]
+            passage
+            for passage, _score in ranked_passages[: settings.RERANK_TOP_K]
         ]
 
     def prompt_augmentation(self, passages: list[str]) -> str:
